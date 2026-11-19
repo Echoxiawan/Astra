@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 248 64" role="img" aria-label="Astra">
+  <defs>
+    <linearGradient id="astra-logo-mark" x1="12" y1="56" x2="54" y2="6" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#17b8a6"/>
+      <stop offset="0.52" stop-color="#3f8cff"/>
+      <stop offset="1" stop-color="#8b5cf6"/>
+    </linearGradient>
+    <linearGradient id="astra-logo-star" x1="26" y1="2" x2="40" y2="14" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#b9fff2"/>
+      <stop offset="1" stop-color="#63b3ff"/>
+    </linearGradient>
+  </defs>
+  <g>
+    <path d="M9 43.5c5.4 8.8 15.2 14 26.3 12.1 11.6-2 20.1-11.3 20.1-22.4" fill="none" stroke="url(#astra-logo-mark)" stroke-width="2.2" stroke-linecap="round" opacity=".35"/>
+    <path d="M14.5 50 30.2 15.6c.8-1.8 2.8-1.8 3.6 0L49.5 50" fill="none" stroke="url(#astra-logo-mark)" stroke-width="6.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M23 38.5h18" fill="none" stroke="url(#astra-logo-mark)" stroke-width="5.6" stroke-linecap="round"/>
+    <path d="m32 2.5 2.1 4.9 4.9 2.1-4.9 2.1L32 16.5l-2.1-4.9-4.9-2.1 4.9-2.1Z" fill="url(#astra-logo-star)"/>
+  </g>
+  <text x="76" y="43.5" fill="#122033" font-family="Inter, 'SF Pro Display', 'Segoe UI', Arial, sans-serif" font-size="34" font-weight="700" letter-spacing="-0.6">Astra</text>
+</svg>

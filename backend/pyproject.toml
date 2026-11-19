@@ -1,0 +1,17 @@
+[project]
+name = "astra-mobile-testing"
+version = "1.0.0"
+description = "Astra AI 驱动的移动应用 UI 自动化测试平台"
+requires-python = ">=3.10"
+
+[tool.setuptools]
+packages = ["app"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.pyright]
+root = "."
+pythonVersion = "3.10"
+include = ["app"]

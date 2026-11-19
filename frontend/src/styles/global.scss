@@ -1,0 +1,199 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html,
+body {
+    height: 100%;
+    font-family: 'HarmonyOS Sans', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+    background: $background-color;
+    background-image: radial-gradient(1200px 600px at 8% -10%, rgba(31, 138, 112, 0.08), transparent 60%),
+        radial-gradient(1000px 600px at 100% 0%, rgba(194, 138, 43, 0.08), transparent 60%);
+    color: $text-regular;
+}
+
+.page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    overflow-x: auto;
+    white-space: nowrap;
+
+    h1 {
+        font-size: 20px;
+        font-weight: 600;
+        color: $text-primary;
+        white-space: nowrap;
+        letter-spacing: -0.2px;
+    }
+}
+
+.page-card {
+    background: #fff;
+    border-radius: 14px;
+    padding: 20px;
+    box-shadow: 0 18px 40px rgba(24, 31, 38, 0.08);
+    border: 1px solid rgba(231, 225, 216, 0.9);
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+
+    &:hover {
+        box-shadow: 0 22px 46px rgba(24, 31, 38, 0.12);
+        transform: translateY(-1px);
+    }
+}
+
+.filter-bar {
+    margin-bottom: 16px;
+
+    .el-form-item {
+        margin-bottom: 0;
+        margin-right: 16px;
+    }
+}
+
+.table-actions {
+    .el-button {
+        padding: 5px 8px;
+    }
+}
+
+.status-tag {
+    &.success {
+        background-color: #f0f9eb;
+        color: $success-color;
+    }
+
+    &.failed {
+        background-color: #fef0f0;
+        color: $danger-color;
+    }
+
+    &.running {
+        background-color: #ecf5ff;
+        color: $primary-color;
+    }
+
+    &.pending {
+        background-color: #f4f4f5;
+        color: $info-color;
+    }
+}
+
+.pagination-wrapper {
+    margin-top: 20px;
+    display: flex;
+    justify-content: flex-end;
+}
+
+// ========================================
+// 多语言友好布局 (i18n-safe layouts)
+// ========================================
+
+// Flex 容器防止长文本溢出
+.i18n-flex,
+.el-dialog__header,
+.el-dialog__footer,
+.el-drawer__header,
+.el-card__header,
+.page-header {
+    display: flex;
+    min-width: 0; // 防止 flex 子元素撑开容器
+    flex-wrap: nowrap;
+    overflow-x: auto;
+}
+
+// 按钮文案防止溢出
+.el-button,
+.el-menu-item,
+.el-dropdown-menu__item,
+.el-tabs__item {
+    white-space: nowrap;
+    overflow: visible;
+}
+
+// 表格列头支持长文本
+.el-table th .cell {
+    white-space: nowrap;
+    overflow: visible;
+    text-overflow: clip;
+}
+
+// 表格内容支持 tooltip
+.el-table td .cell {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: nowrap;
+}
+
+// 弹窗标题防止溢出
+.el-dialog__title,
+.el-drawer__title,
+.el-message-box__title {
+    white-space: nowrap;
+    overflow: visible;
+    text-overflow: clip;
+    max-width: none;
+}
+
+// 侧边菜单文案防止溢出
+.el-submenu__title,
+.el-menu-item {
+    overflow: visible;
+
+    span {
+        white-space: nowrap;
+        overflow: visible;
+        text-overflow: clip;
+    }
+}
+
+// 面包屑防止溢出
+.el-breadcrumb {
+    overflow-x: auto;
+    white-space: nowrap;
+}
+
+.el-breadcrumb__item {
+    white-space: nowrap;
+}
+
+// 标签页防止挤压
+.el-tabs__nav {
+    flex-wrap: nowrap;
+    gap: 4px;
+    overflow-x: auto;
+    white-space: nowrap;
+}
+
+// 表单标签防止溢出
+.el-form-item__label {
+    white-space: nowrap;
+    overflow: visible;
+    text-overflow: clip;
+}
+
+.el-table__header-wrapper,
+.el-table__body-wrapper {
+    overflow-x: auto;
+}
+
+.el-dialog__body,
+.el-card__body {
+    overflow-x: auto;
+}
+
+/* ===== el-table 单元格截断全局规则 =====
+ * Element UI 的 .el-table .cell 默认 word-break: break-all，
+ * 导致自定义 template 列内容溢出到相邻列。
+ * 这里统一改为 nowrap + ellipsis，配合列上的 el-tooltip 展示完整内容。
+ * 注意：需要展示多行内容的列（如步骤详情）在组件内用 white-space: normal 覆盖。
+ */
+.el-table .cell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  word-break: normal;
+}

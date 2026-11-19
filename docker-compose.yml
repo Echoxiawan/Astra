@@ -1,0 +1,89 @@
+# ==================================================
+# Astra - Docker Compose 配置
+# ==================================================
+# 使用外部 MySQL、Redis 与 Appium，地址通过 backend/.env 配置
+# 启动命令：docker compose up -d
+# ==================================================
+
+services:
+
+  # ===== 后端 API (FastAPI) =====
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: astra-backend
+    restart: unless-stopped
+    env_file: ./backend/.env          # 直接读取 backend/.env，无需重复配置
+    environment:
+      - TZ=Asia/Shanghai              # 确保容器时区与 MySQL 服务器一致
+    volumes:
+      - backend_logs:/app/logs
+      - backend_temp:/app/temp
+      - backend_uploads:/app/uploads
+    ports:
+      - "8000:8000"                   # 外部 Nginx 反向代理到此端口
+    networks:
+      - astra-net
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
+
+  # ===== Celery Worker（异步任务执行） =====
+  celery-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: astra-celery-worker
+    restart: unless-stopped
+    env_file: ./backend/.env
+    environment:
+      - TZ=Asia/Shanghai
+    volumes:
+      - backend_logs:/app/logs
+      - backend_temp:/app/temp
+      - backend_uploads:/app/uploads
+    networks:
+      - astra-net
+    # 处理所有队列，16 并发
+    command: celery -A app.tasks worker --loglevel=info --concurrency=16
+              --queues=celery,execution,download --hostname=celery-worker@%h
+
+  # ===== Celery Beat（定时任务调度） =====
+  celery-beat:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: astra-celery-beat
+    restart: unless-stopped
+    env_file: ./backend/.env
+    environment:
+      - TZ=Asia/Shanghai
+    volumes:
+      - backend_logs:/app/logs
+    networks:
+      - astra-net
+    command: celery -A app.tasks beat --loglevel=info -s /tmp/celerybeat-schedule
+
+  # ===== 前端 =====
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: astra-frontend
+    restart: unless-stopped
+    ports:
+      - "3011:80"                     # 外部 Nginx 反向代理到此端口
+    networks:
+      - astra-net
+    depends_on:
+      - backend
+
+# ===== 数据卷 =====
+volumes:
+  backend_logs:
+  backend_temp:
+  backend_uploads:
+
+# ===== 网络 =====
+networks:
+  astra-net:
+    driver: bridge

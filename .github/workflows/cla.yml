@@ -1,0 +1,201 @@
+name: CLA Assistant
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled]
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+  statuses: write
+
+concurrency:
+  group: cla-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  cla:
+    name: CLA Assistant
+    runs-on: ubuntu-latest
+    if: >
+      github.event_name != 'issue_comment' ||
+      (github.event.issue.pull_request != null && github.event.comment.user.type != 'Bot')
+    steps:
+      - name: Check CLA signature
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const marker = '<!-- astra-cla-check -->';
+            const phrase = 'I have read the Astra CLA and I hereby sign it.';
+            const trustedAssociations = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+            const botLogins = new Set([
+              'dependabot[bot]',
+              'renovate[bot]',
+              'github-actions[bot]',
+            ]);
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            const issueNumber = context.eventName === 'pull_request_target'
+              ? context.payload.pull_request.number
+              : context.payload.issue.number;
+
+            let pr;
+            try {
+              pr = (await github.rest.pulls.get({
+                owner,
+                repo,
+                pull_number: issueNumber,
+              })).data;
+            } catch (error) {
+              core.info(`#${issueNumber} is not a pull request; skipping.`);
+              return;
+            }
+            if (pr.state !== 'open') return;
+
+            const author = pr.user.login;
+            const labels = new Set((pr.labels || []).map((label) => label.name));
+            const trusted = trustedAssociations.has(pr.author_association) || botLogins.has(author);
+            const corporate = labels.has('cla-corporate');
+            const manuallySigned = labels.has('cla-signed');
+
+            const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const phrasePattern = new RegExp(escape(phrase), 'i');
+            const authorPattern = new RegExp(`@${escape(author)}\\b`, 'i');
+            const datePattern = /\b20\d{2}-\d{2}-\d{2}\b/;
+
+            let signed = trusted || corporate || manuallySigned;
+            let signatureUrl = null;
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number: issueNumber,
+              per_page: 100,
+            });
+
+            if (!signed) {
+              for (const comment of comments) {
+                const body = comment.body || '';
+                if (comment.user?.type === 'Bot') continue;
+                if ((comment.user?.login || '').toLowerCase() !== author.toLowerCase()) continue;
+                if (!phrasePattern.test(body)) continue;
+                if (!authorPattern.test(body)) continue;
+                if (!datePattern.test(body)) continue;
+                signed = true;
+                signatureUrl = comment.html_url;
+                break;
+              }
+            }
+
+            const claUrl = `https://github.com/${owner}/${repo}/blob/${pr.base.ref}/CLA.md`;
+            const cclaUrl = `https://github.com/${owner}/${repo}/blob/${pr.base.ref}/CCLA.md`;
+            const contributingUrl = `https://github.com/${owner}/${repo}/blob/${pr.base.ref}/CONTRIBUTING.md`;
+            const today = new Date().toISOString().slice(0, 10);
+
+            const requiredBody = `${marker}
+            ## CLA 检查：需要签署
+
+            感谢贡献。首次向 Astra 提交 PR 前，请先阅读 [CLA](${claUrl})。
+
+            请在**本 PR 评论**中回复以下内容（替换日期即可）：
+
+            \`\`\`text
+            I have read the Astra CLA and I hereby sign it.
+
+            GitHub username: @${author}
+            Date: ${today}
+            \`\`\`
+
+            - 只勾选 PR 模板不算签署，必须由 PR 作者评论上述声明。
+            - 机器人会校验声明文本、GitHub 用户名和日期。
+            - 企业职务成果请使用 [CCLA](${cclaUrl})，由维护者确认后添加 \`cla-corporate\` 标签。
+            - 贡献流程见 [CONTRIBUTING](${contributingUrl})。
+            `;
+
+            const signedBody = `${marker}
+            ## CLA 检查：已签署
+
+            已检测到 PR 作者的有效 CLA 声明${signatureUrl ? `（[签名评论](${signatureUrl})）` : ''}。
+            ${corporate ? '本项目按企业 CLA（`cla-corporate`）处理。' : ''}
+            `;
+
+            const body = signed ? signedBody : requiredBody;
+            const existing = comments.find((comment) =>
+              comment.user?.type === 'Bot' && (comment.body || '').includes(marker)
+            );
+
+            if (existing) {
+              if ((existing.body || '').trim() !== body.trim()) {
+                await github.rest.issues.updateComment({
+                  owner,
+                  repo,
+                  comment_id: existing.id,
+                  body,
+                });
+              }
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                body,
+              });
+            }
+
+            const ensureLabel = async (name, color, description) => {
+              try {
+                await github.rest.issues.getLabel({ owner, repo, name });
+              } catch (error) {
+                if (error.status !== 404) throw error;
+                await github.rest.issues.createLabel({ owner, repo, name, color, description });
+              }
+            };
+
+            await ensureLabel('cla-signed', '0e8a16', 'CLA signed');
+            await ensureLabel('cla-required', 'd93f0b', 'CLA signature required');
+
+            if (signed) {
+              await github.rest.issues.addLabels({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                labels: ['cla-signed'],
+              }).catch(() => {});
+              await github.rest.issues.removeLabel({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                name: 'cla-required',
+              }).catch(() => {});
+            } else {
+              await github.rest.issues.addLabels({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                labels: ['cla-required'],
+              }).catch(() => {});
+              await github.rest.issues.removeLabel({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                name: 'cla-signed',
+              }).catch(() => {});
+            }
+
+            await github.rest.repos.createCommitStatus({
+              owner,
+              repo,
+              sha: pr.head.sha,
+              state: signed ? 'success' : 'failure',
+              context: 'CLA Assistant',
+              description: signed ? 'CLA signed' : 'CLA signature required',
+              target_url: signed ? (signatureUrl || claUrl) : claUrl,
+            });
+
+            if (!signed) {
+              core.setFailed('CLA signature required');
+            }

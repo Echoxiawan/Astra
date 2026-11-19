@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Astra">
+  <defs>
+    <linearGradient id="astra-favicon-bg" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#13263d"/>
+      <stop offset="1" stop-color="#0b1524"/>
+    </linearGradient>
+    <linearGradient id="astra-favicon-mark" x1="16" y1="52" x2="50" y2="12" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#19c2ae"/>
+      <stop offset="0.55" stop-color="#4b9bff"/>
+      <stop offset="1" stop-color="#9b6bff"/>
+    </linearGradient>
+    <linearGradient id="astra-favicon-star" x1="28" y1="8" x2="38" y2="18" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#d6fff8"/>
+      <stop offset="1" stop-color="#75c4ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#astra-favicon-bg)"/>
+  <path d="M12 45c4.6 7.4 13 11.8 22.5 10.2 9.9-1.7 17.2-9.6 17.2-19.1" fill="none" stroke="url(#astra-favicon-mark)" stroke-width="2" stroke-linecap="round" opacity=".42"/>
+  <path d="M16.5 49.5 30.4 18.4c.7-1.5 2.5-1.5 3.2 0l13.9 31.1" fill="none" stroke="url(#astra-favicon-mark)" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M23.5 39.5h17" fill="none" stroke="url(#astra-favicon-mark)" stroke-width="4.8" stroke-linecap="round"/>
+  <path d="m32 6.5 1.8 4.2 4.2 1.8-4.2 1.8L32 18.5l-1.8-4.2-4.2-1.8 4.2-1.8Z" fill="url(#astra-favicon-star)"/>
+</svg>
