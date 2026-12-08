@@ -346,12 +346,38 @@ def build_device_wda(request: Request, device_id: int, db: Session = Depends(get
 @require_auth
 @log_operation("device", "create")
 def create_device(request: Request, device_in: DeviceCreate, db: Session = Depends(get_db)):
-    """创建设备"""
-    existing = db.query(Device).filter(Device.udid == device_in.udid).first()
+    """创建设备（支持 Android / iOS 真机以及 Web 浏览器执行槽位）"""
+    import uuid
+    from app.config import settings
+
+    device_data = device_in.model_dump(exclude={"tag_ids"})
+    platform_val = str(
+        getattr(device_in.platform, "value", device_in.platform) or ""
+    ).lower()
+
+    if platform_val == "web":
+        if not (device_data.get("udid") or "").strip():
+            browser_cfg = device_data.get("browser_config") or {}
+            browser_name = str(browser_cfg.get("browser") or "chromium").lower()
+            device_data["udid"] = f"web-{browser_name}-{uuid.uuid4().hex[:8]}"
+        if not (device_data.get("appium_server_url") or "").strip():
+            browser_cfg = device_data.get("browser_config") or {}
+            device_data["appium_server_url"] = (
+                str(browser_cfg.get("ws_endpoint") or "").strip()
+                or settings.PLAYWRIGHT_SERVER_URL
+                or "local"
+            )
+        device_data["status"] = DeviceStatusEnum.online
+    else:
+        if not (device_data.get("udid") or "").strip():
+            raise HTTPException(status_code=400, detail="移动端设备必须填写 UDID")
+        if not (device_data.get("appium_server_url") or "").strip():
+            raise HTTPException(status_code=400, detail="移动端设备必须填写 Appium 服务器地址")
+
+    existing = db.query(Device).filter(Device.udid == device_data["udid"]).first()
     if existing:
         raise HTTPException(status_code=400, detail="该 UDID 的设备已存在")
-    
-    device_data = device_in.model_dump(exclude={"tag_ids"})
+
     device = Device(**device_data)
     
     if device_in.tag_ids:

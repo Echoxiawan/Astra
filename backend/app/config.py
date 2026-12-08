@@ -122,6 +122,16 @@ class Settings(BaseSettings):
     OSS_BASE_PATH: str = "astra"
     OSS_CDN_DOMAIN: Optional[str] = None  # e.g., https://cdn.example.com
     OSS_DISABLE_SSL_VERIFY: bool = False  # 禁用SSL验证（仅测试环境使用）
+    LOCAL_STORAGE_FALLBACK: bool = Field(
+        default=False,
+        env="LOCAL_STORAGE_FALLBACK",
+        description="无 OSS 演示/内网场景启用本地磁盘存储（写入 LOCAL_STORAGE_DIR 并通过 /uploads 提供访问）",
+    )
+    LOCAL_STORAGE_DIR: str = Field(
+        default="/app/uploads",
+        env="LOCAL_STORAGE_DIR",
+        description="本地存储回退目录",
+    )
     
     # OSS File Categorization Paths
     OSS_SCREENSHOT_PREFIX: str = "screenshots"
@@ -143,6 +153,40 @@ class Settings(BaseSettings):
     IOS_XCODE_SIGNING_ID: str = Field(default="Apple Development", env="IOS_XCODE_SIGNING_ID", description="Xcode 签名身份")
     # Mac 登录密码（后台进程需要解锁 Keychain 才能访问签名证书，不配置则跳过自动解锁）
     IOS_KEYCHAIN_PASSWORD: str = Field(default="", env="IOS_KEYCHAIN_PASSWORD", description="Appium 服务器 Mac 登录密码，用于自动解锁 Keychain")
+
+    # App+H5 Hybrid WebView 调试配置
+    ANDROID_CHROMEDRIVER_AUTODOWNLOAD: bool = Field(
+        default=False,
+        env="ANDROID_CHROMEDRIVER_AUTODOWNLOAD",
+        description="是否允许 Appium 自动下载匹配的 Chromedriver（需宿主机 Appium 开启 --allow-insecure chromedriver_autodownload）",
+    )
+    ANDROID_CHROMEDRIVER_DIR: str = Field(
+        default="",
+        env="ANDROID_CHROMEDRIVER_DIR",
+        description="内网离线 Chromedriver 目录路径（位于 Appium 宿主机）",
+    )
+    ANDROID_CHROMEDRIVER_MAPPING_FILE: str = Field(
+        default="",
+        env="ANDROID_CHROMEDRIVER_MAPPING_FILE",
+        description="离线 Chromedriver 与 Chrome/WebView 版本映射文件路径（位于 Appium 宿主机）",
+    )
+    IOS_WEBVIEW_CONNECT_TIMEOUT: int = Field(
+        default=10000,
+        env="IOS_WEBVIEW_CONNECT_TIMEOUT",
+        description="iOS WebView 连接超时时间（毫秒）",
+    )
+
+    # WebUI 独立执行配置（Playwright）
+    PLAYWRIGHT_SERVER_URL: str = Field(
+        default="",
+        env="PLAYWRIGHT_SERVER_URL",
+        description="默认远程 Playwright Server WebSocket 地址，如 ws://playwright-server:3000/；留空时支持本地启动浏览器",
+    )
+    WEB_STORAGE_STATE_DIR: str = Field(
+        default="/tmp/astra_web_states",
+        env="WEB_STORAGE_STATE_DIR",
+        description="WebUI 套件级登录态 storage_state 缓存目录",
+    )
     
     # Backend Server（供远程 Appium 访问安装包）
     BACKEND_HOST: str = Field(default="localhost", env="BACKEND_HOST", description="后端服务器外网IP/域名")

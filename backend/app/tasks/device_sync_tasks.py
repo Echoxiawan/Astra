@@ -57,6 +57,10 @@ def sync_devices_task(appium_url: str = None, sync_all_servers: bool = True, inc
         
         all_devices = db.query(Device).all()
         for db_device in all_devices:
+            # Web 浏览器执行槽位不依赖 Appium 发现，豁免 Appium 离线标记
+            platform_val = getattr(db_device.platform, "value", db_device.platform)
+            if str(platform_val or "").lower() == "web":
+                continue
             if db_device.udid not in discovered_udids:
                 device_server = (db_device.appium_server_url or "").rstrip("/")
                 # Appium 服务器不可达时，该服务器上的所有设备均标为离线

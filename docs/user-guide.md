@@ -1,6 +1,12 @@
 # Astra User Guide
 
-This guide covers the main Astra workflows: sign-in, devices and Appium nodes, apps and modules, test cases, suites, plans, executions, reports, system settings, and worker monitoring.
+<p align="center">
+  English · <a href="./user-guide.zh-CN.md">简体中文</a> ·
+  <a href="../README.md">Project README</a> ·
+  <a href="https://astra.aistores.top">Live Demo</a>
+</p>
+
+This guide covers the main Astra workflows across **Android / iOS real devices (including App+H5 hybrid WebView)** and **WebUI (independent Playwright engine)**: sign-in, devices / Web browser slots and Appium nodes, apps / Web environments and modules, test cases, suites, plans, executions, reports, system settings, and worker monitoring.
 
 > All screenshots use local demo data. Devices, apps, accounts, addresses, and timestamps are fictional. The demo app is `Demo Shop`; the devices are `Pixel 8 Demo` and `iPhone 15 Demo`.
 
@@ -8,26 +14,28 @@ This guide covers the main Astra workflows: sign-in, devices and Appium nodes, a
 
 Open the Astra frontend and sign in with an LDAP account. For local development, use a username listed in `TEST_USERS`.
 
+To preview the UI without deploying locally, visit the public demo site at https://astra.aistores.top (account `demo` / password `demo123`; UI preview only, AI models and devices are not configured).
+
 ![Sign-in page](user-guide-assets/00-login.png)
 
-After sign-in, Astra opens the device list. The header provides language switching, the current user, and logout.
+After sign-in, Astra opens the device list. The header provides the GitHub repository link, language switching, the current user, and logout.
 
 ## 2. Device Center
 
-### 2.1 Device list
+### 2.1 Device list (Real Devices & Web Browser Slots)
 
-The device list shows managed Android and iOS devices, including platform, UDID, OS version, Appium node, online status, busy status, and iOS WDA status.
+The device list manages both real **Android / iOS** devices (platform, UDID, OS version, Appium node, online status, busy status, iOS WDA status) and **Web** browser slots (browser type such as Chromium, Desktop or Mobile H5 viewport/touch preset, headless flag, and Playwright Server URL).
 
 ![Device list](user-guide-assets/01-device-list.png)
 
 Common actions:
 
-- **Manual Sync**: rediscover devices from configured Appium nodes.
-- **Manual Add**: register a device when discovery is unavailable.
-- **Filters**: filter by platform, status, group, tag, or Appium server.
-- **Batch actions**: select devices and set groups or tags.
+- **Manual Sync**: rediscover Android/iOS real devices from configured Appium nodes (Web browser slots are managed independently and are not marked offline by Appium sync).
+- **Manual Add**: register an Android/iOS device manually, or create a **Web browser slot** (choose platform `Web`, configure browser type, viewport width/height, `is_mobile` / `has_touch` for Mobile H5 emulation, and optional custom `ws://` Playwright Server URL).
+- **Filters**: filter by platform (`Android` / `iOS` / `Web`), status, group, tag, or Appium server.
+- **Batch actions**: select devices or Web slots and set groups or tags.
 
-An online device only means Astra can reach the Appium node. If the list is empty, also check the device agent on port `5070`, ADB authorization, and iOS WDA status.
+An online Android/iOS device only means Astra can reach the Appium node. If the real-device list is empty, also check the device agent on port `5070`, ADB authorization, and iOS WDA status.
 
 ### 2.2 Device groups
 
@@ -47,7 +55,7 @@ A device can have multiple tags. Plans can select devices by tag.
 
 ### 2.4 Appium servers
 
-Each Appium node belongs to a device host. Astra stores only the Appium URL and derives the device agent at port `5070` on the same host.
+Each Appium node belongs to a mobile device host (required for Android/iOS and App+H5 hybrid devices; not needed for pure WebUI deployments). Astra stores only the Appium URL and derives the device agent at port `5070` on the same host.
 
 ![Appium servers](user-guide-assets/04-appium-servers.png)
 
@@ -57,22 +65,22 @@ Fields:
 - **URL**: an Appium URL reachable by both the Astra API and Worker, such as `http://192.0.2.10:4723`.
 - **Xcode Org ID / signing identity / Mac password**: used for iOS WDA builds. Each Mac can have its own values; global environment variables are fallbacks.
 
-**Test Connection** checks only Appium `/status`, not the device agent. After it succeeds, run **Manual Sync** to confirm that the agent and ADB/Xcode toolchain also work.
+**Test Connection** checks only Appium `/status`, not the device agent. After it succeeds, run **Manual Sync** to confirm that the agent and ADB/Xcode toolchain also work. For Android App+H5 hybrid WebView pages, set `ANDROID_CHROMEDRIVER_AUTODOWNLOAD=true` in `backend/.env` before starting `runtime/appium.sh` so Appium can automatically match the device WebView Chromedriver version.
 
 ## 3. App Center
 
 ### 3.1 App management
 
-Apps own versions, cases, suites, and plans.
+Apps own mobile versions, Web environments, cases, suites, and plans.
 
 ![App management](user-guide-assets/05-app-list.png)
 
-Use **Version Management** to maintain Android APK and iOS IPA builds:
+Use **Version Management** to maintain **Android APK**, **iOS IPA**, and **Web environments**:
 
-- Platform: Android or iOS.
-- Version name / code: identifies the release.
-- Package / bundle ID: used to launch the app.
-- Package file: uploaded to OSS and downloaded by remote Appium nodes.
+- **Platform**: `Android`, `iOS`, or `Web`.
+- **Version name / code**: identifies the release or Web environment (for example `Staging`, `Prod`).
+- **Android / iOS**: configure package name / bundle ID and upload the APK/IPA package (stored in OSS, or local `/uploads` when `LOCAL_STORAGE_FALLBACK=true`).
+- **Web environment**: configure the target **Entry URL** (`base_url`, e.g. `https://example.com`), optional default viewport, and optional `storage_state` key to reuse authenticated browser sessions across runs.
 
 ### 3.2 Business modules
 
@@ -92,12 +100,12 @@ The case list shows title, module, priority, step count, platform script coverag
 
 Common actions:
 
-- **AI Run**: execute natural-language steps with a multimodal model.
-- **Script Run**: run an imported or generated pytest + Appium script without AI.
+- **AI Run**: execute natural-language steps with a multimodal model (Appium for Android/iOS/Hybrid, independent Playwright engine for WebUI).
+- **Script Run**: run an imported or generated standalone `pytest + Appium` (Android/iOS/Hybrid) or `pytest + Playwright` (WebUI) script without AI.
 - **Edit / Copy / Delete**: maintain the case.
 - **Import / Export**: Excel, recorded CSV, and Echobench artifacts.
 
-The script matrix shows coverage by platform and language. Missing variants show `-`; available variants can be downloaded or executed.
+The script matrix shows coverage by platform (`Android` / `iOS` / `Web`) and language. Missing variants show `-`; available variants can be downloaded or executed.
 
 ### 4.2 Create and edit a case
 
@@ -114,6 +122,9 @@ Recommended order:
 5. Add steps with a clear action and expected result.
 
 Use executable, observable wording, such as “Tap the Login button” or “Enter the username and tap Next”. Do not merge multiple actions into one step.
+
+- **App + H5 Hybrid cases**: write steps naturally as a user sees them. When an element is inside an embedded WebView, Astra lazily switches between `NATIVE_APP` and `WEBVIEW_*`, inspects Shadow DOM / same-origin iframes, and records the context switch in the generated Appium script.
+- **WebUI cases**: steps run in the independent Playwright engine with DOM snapshot extraction (including Shadow DOM and same-origin iframes), automatic multi-tab tracking, and `pytest + Playwright` script generation.
 
 Preconditions can reference another case or contain natural-language actions. Postconditions run after success or failure and are useful for cleanup, logout, or restoring the app language.
 
@@ -154,14 +165,14 @@ A plan combines app versions, suites or direct cases, devices, and execution pol
 
 A plan can configure:
 
-- App and default Android/iOS versions.
+- App and default Android / iOS versions and Web environment.
 - Suites or directly selected cases.
-- Devices, device groups, or tags.
+- Devices / Web browser slots, device groups, or tags.
 - Retry count and timeout.
 - Schedule (Cron) and Feishu webhook.
 - AI execution or script execution.
 
-When starting a plan, select devices, platform, app version, and target language. Script execution requires a matching platform and language script for every selected device platform; missing combinations are rejected before submission.
+When starting a plan, select target devices or Web slots, platform (`Android` / `iOS` / `Web`), app version or Web environment, and target language. Script execution requires a matching platform and language script for every selected target platform; missing combinations are rejected before submission.
 
 ## 7. Executions and reports
 
@@ -231,7 +242,15 @@ Verify the device agent and access `http://device-host:5070/health` and `/device
 
 **AI execution succeeds but no script is generated.**
 
-Script generation requires OSS. Check `OSS_ACCESS_KEY_ID`, `OSS_ACCESS_KEY_SECRET`, `OSS_REGION`, and `OSS_BUCKET_NAME`. Only a manual, non-debug single-case success generates a script.
+Script storage requires either Alibaba Cloud OSS (`OSS_ACCESS_KEY_ID`, `OSS_ACCESS_KEY_SECRET`, `OSS_REGION`, `OSS_BUCKET_NAME`) or `LOCAL_STORAGE_FALLBACK=true`. Only a manual, non-debug single-case success generates a script.
+
+**Android App+H5 WebView switching fails with a Chromedriver version mismatch.**
+
+Set `ANDROID_CHROMEDRIVER_AUTODOWNLOAD=true` in `backend/.env` and restart Appium via `./runtime/appium.sh restart` so Appium enables `--allow-insecure chromedriver_autodownload`. Ensure the Android app has `WebView.setWebContentsDebuggingEnabled(true)` enabled in debug/test builds.
+
+**WebUI execution fails to connect to `playwright-server`.**
+
+Confirm the `playwright-server` container is running and reachable at `PLAYWRIGHT_SERVER_URL` (default `ws://playwright-server:3000/`). Ensure the server Playwright version matches the Python `playwright` package version in `backend/requirements.txt` (`1.49.0`).
 
 **The first iOS WDA build fails.**
 

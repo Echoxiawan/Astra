@@ -125,10 +125,14 @@ class ScriptTestExecutor:
         if content is None:
             raise RuntimeError("OSS 中的测试脚本不存在")
         content_sha256 = hashlib.sha256(content).hexdigest()
-        self._validate_embedded_case_contract(content)
-        executable_content = self._upgrade_script_engine(
-            content, result.platform, result.script_format_version
-        )
+        is_web_script = str(result.platform or "").strip().lower() == "web"
+        if is_web_script:
+            executable_content = content
+        else:
+            self._validate_embedded_case_contract(content)
+            executable_content = self._upgrade_script_engine(
+                content, result.platform, result.script_format_version
+            )
 
         runtime = self._runtime_overrides(item, db=self.db)
         result.runtime_overrides = runtime
@@ -141,7 +145,7 @@ class ScriptTestExecutor:
             execution.started_at = execution.started_at or result.started_at
         self.db.commit()
 
-        with tempfile.TemporaryDirectory(prefix=f"appium-script-{item.id}-") as temp_dir:
+        with tempfile.TemporaryDirectory(prefix=f"astra-script-{item.id}-") as temp_dir:
             script_path = os.path.join(temp_dir, f"test_case_{execution.test_case_id}_{result.platform}.py")
             stdout_path = os.path.join(temp_dir, "stdout.log")
             stderr_path = os.path.join(temp_dir, "stderr.log")
@@ -149,7 +153,10 @@ class ScriptTestExecutor:
                 script_file.write(executable_content)
 
             env = os.environ.copy()
-            env["APPIUM_RUNTIME_JSON"] = json.dumps(runtime, ensure_ascii=False)
+            if is_web_script:
+                env["WEB_RUNTIME_JSON"] = json.dumps(runtime, ensure_ascii=False)
+            else:
+                env["APPIUM_RUNTIME_JSON"] = json.dumps(runtime, ensure_ascii=False)
             command = [sys.executable, "-m", "pytest", script_path, "-q", "-s", "--tb=short"]
             previous_sigterm_handler = signal.getsignal(signal.SIGTERM)
 
@@ -166,10 +173,12 @@ class ScriptTestExecutor:
                 # setup 尚未进入测试步骤且明确为瞬时下载错误时重启一次进程。
                 # V41+ 已在脚本内部重试，不能在外层叠加。
                 legacy_install_retry = (
-                    result.script_format_version < INSTALL_RETRY_TEMPLATE_VERSION
+                    not is_web_script
+                    and result.script_format_version < INSTALL_RETRY_TEMPLATE_VERSION
                 )
                 legacy_ios_wda_retry = (
-                    result.platform == "ios"
+                    not is_web_script
+                    and result.platform == "ios"
                     and result.script_format_version < IOS_WDA_RECOVERY_TEMPLATE_VERSION
                 )
                 max_process_attempts = (
@@ -441,6 +450,27 @@ class ScriptTestExecutor:
         device = item.device
         platform = device.platform.value.lower()
         execution = item.execution
+        if platform == "web":
+            browser_cfg = dict(getattr(device, "browser_config", None) or {})
+            ws_endpoint = (
+                str(browser_cfg.get("ws_endpoint") or "").strip()
+                or (
+                    str(device.appium_server_url or "").strip()
+                    if str(device.appium_server_url or "").startswith(("ws://", "wss://"))
+                    else ""
+                )
+                or str(getattr(settings, "PLAYWRIGHT_SERVER_URL", "") or "").strip()
+            )
+            entry_url = (
+                str(execution.web_version.bundle_id).strip()
+                if getattr(execution, "web_version", None) and execution.web_version.bundle_id
+                else ""
+            )
+            return {
+                "entry_url": entry_url,
+                "ws_endpoint": ws_endpoint,
+                "browser_config": browser_cfg,
+            }
         version = execution.android_version if platform == "android" else execution.ios_version
         capabilities = {
             "appium:udid": device.udid,

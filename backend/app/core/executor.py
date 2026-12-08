@@ -48,6 +48,19 @@ class ActionExecutor:
             raise ValueError(f"AI 无法安全执行动作，状态={status}: {reason}")
         if status != "ready":
             raise ValueError(f"不支持的动作状态: {status}")
+
+        # App+H5 混合模式：当前处于 WebView 上下文时走独立 WebView 执行分支，
+        # 跳过原生软键盘、Android 浮层、iOS 祖先归一化等移动端专属逻辑。
+        if getattr(self.driver, "current_context_type", "native") == "webview":
+            success = self._execute_webview_action(action_result)
+            if success and self.action_recorder:
+                recorded = deepcopy(action_result)
+                recorded["context_type"] = "webview"
+                if getattr(self.driver, "current_webview_url", None):
+                    recorded["webview_url_hint"] = self.driver.current_webview_url
+                self.action_recorder(recorded)
+            return success
+
         element_actions = {"tap", "click", "input", "type", "swipe", "scroll", "long_press"}
         if action_result.get("coordinate") is not None or str(
             action_result.get("target_type") or ""
@@ -88,6 +101,155 @@ class ActionExecutor:
         if success and self.action_recorder:
             self.action_recorder(deepcopy(action_result))
         return success
+
+    def _execute_webview_action(self, action_result: Dict[str, Any]) -> bool:
+        """在 Appium WEBVIEW 上下文中执行 DOM 动作（支持同源 iframe 与 React/Vue 受控输入）。"""
+        from selenium.webdriver.support.ui import Select
+
+        action = str(action_result.get("action") or "").lower().strip()
+        if action_result.get("coordinate") is not None or str(
+            action_result.get("target_type") or ""
+        ).lower() == "coordinate":
+            raise ValueError(f"WebView 动作 {action or 'unknown'} 禁止使用坐标")
+
+        if action == "wait":
+            return self._execute_wait(action_result)
+
+        frame_selector = action_result.get("frame_selector")
+        raw_driver = self.driver.driver
+        if raw_driver is None:
+            raise RuntimeError("Driver session not started")
+
+        try:
+            if frame_selector and hasattr(self.driver, "switch_to_frame"):
+                self.driver.switch_to_frame(frame_selector)
+            elif hasattr(self.driver, "switch_to_frame"):
+                self.driver.switch_to_frame(None)
+
+            if action == "switch_frame":
+                return True
+
+            if action == "press_key":
+                key_name = str(action_result.get("key") or action_result.get("text") or "").strip()
+                if not key_name:
+                    raise ValueError("WebView press_key 缺少 key")
+                key_val = getattr(Keys, key_name.upper(), key_name)
+                active = raw_driver.switch_to.active_element
+                active.send_keys(key_val)
+                return True
+
+            locator = action_result.get("locator")
+            if not isinstance(locator, dict) or not locator.get("strategy") or not locator.get("value"):
+                raise ValueError(f"WebView 动作 {action} 缺少有效元素定位器")
+
+            by = self.driver._resolve_by(locator["strategy"])
+            val = locator["value"]
+
+            def _locate_unique(drv):
+                elems = drv.find_elements(by, val)
+                visible = []
+                for el in elems:
+                    try:
+                        if el.is_displayed():
+                            visible.append(el)
+                    except StaleElementReferenceException:
+                        continue
+                if len(visible) > 1:
+                    raise ValueError(
+                        f"WebView 元素定位器命中 {len(visible)} 个可见元素：{locator['strategy']}={val}"
+                    )
+                return visible[0] if visible else False
+
+            target = WebDriverWait(raw_driver, 10).until(_locate_unique)
+
+            if action in {"click", "tap"}:
+                try:
+                    raw_driver.execute_script(
+                        "arguments[0].scrollIntoView({block: 'center', inline: 'nearest'});",
+                        target,
+                    )
+                except Exception:
+                    pass
+                try:
+                    target.click()
+                except Exception as click_err:
+                    self.logger.warning(f"WebView 普通 click 失败，降级 JS click: {click_err}")
+                    raw_driver.execute_script("arguments[0].click();", target)
+                return True
+
+            if action in {"input", "type"}:
+                text = str(action_result.get("text") or "")
+                if not text:
+                    raise ValueError("WebView input 动作缺少非空 text")
+                try:
+                    raw_driver.execute_script(
+                        "arguments[0].scrollIntoView({block: 'center', inline: 'nearest'});",
+                        target,
+                    )
+                except Exception:
+                    pass
+                target.click()
+                try:
+                    target.clear()
+                except Exception:
+                    pass
+                target.send_keys(text)
+                # 校验 React/Vue 受控组件是否真实同步 value，若未同步则补发原生事件
+                try:
+                    actual_val = target.get_attribute("value")
+                    if actual_val is not None and str(actual_val) != text:
+                        raw_driver.execute_script(
+                            """
+                            const el = arguments[0], val = arguments[1];
+                            const proto = Object.getPrototypeOf(el);
+                            const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+                            if (setter) setter.call(el, val); else el.value = val;
+                            el.dispatchEvent(new Event('input', { bubbles: true }));
+                            el.dispatchEvent(new Event('change', { bubbles: true }));
+                            """,
+                            target,
+                            text,
+                        )
+                except Exception:
+                    pass
+                return True
+
+            if action == "select":
+                select_value = str(
+                    action_result.get("select_value") or action_result.get("text") or ""
+                ).strip()
+                if not select_value:
+                    raise ValueError("WebView select 动作缺少 select_value")
+                sel = Select(target)
+                try:
+                    sel.select_by_visible_text(select_value)
+                except Exception:
+                    sel.select_by_value(select_value)
+                return True
+
+            if action in {"scroll", "swipe"}:
+                direction = str(action_result.get("swipe_direction") or "down").lower()
+                dx, dy = {
+                    "down": (0, 420),
+                    "up": (0, -420),
+                    "right": (300, 0),
+                    "left": (-300, 0),
+                }.get(direction, (0, 420))
+                raw_driver.execute_script(
+                    "arguments[0].scrollBy ? arguments[0].scrollBy(arguments[1], arguments[2]) : window.scrollBy(arguments[1], arguments[2]);",
+                    target,
+                    dx,
+                    dy,
+                )
+                return True
+
+            raise ValueError(f"WebView 不支持的动作类型: {action}")
+        finally:
+            if frame_selector and hasattr(self.driver, "switch_to_frame"):
+                try:
+                    self.driver.switch_to_frame(None)
+                except Exception:
+                    pass
     
     def _execute_tap(self, action_result: Dict[str, Any]) -> bool:
         locator = action_result.get("locator")

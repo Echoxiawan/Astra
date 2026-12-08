@@ -556,6 +556,7 @@ def execute_test_plan(
             # 执行时动态选择的APP版本
             android_version_id=exec_request.android_version_id,
             ios_version_id=exec_request.ios_version_id,
+            web_version_id=getattr(exec_request, "web_version_id", None),
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -662,6 +663,11 @@ def execute_test_plan_script(
         if exec_request.ios_version_id is not None
         else plan.ios_version_id
     )
+    effective_web_version_id = (
+        exec_request.web_version_id
+        if getattr(exec_request, "web_version_id", None) is not None
+        else getattr(plan, "web_version_id", None)
+    )
 
     script_service = ScriptExecutionService(db)
     try:
@@ -712,6 +718,7 @@ def execute_test_plan_script(
             status=EXECUTION_STATUS_PENDING, created_by=getattr(request.state, "username", None),
             android_version_id=effective_android_version_id,
             ios_version_id=effective_ios_version_id,
+            web_version_id=effective_web_version_id,
             app_language=exec_request.app_language,
             app_default_language=exec_request.app_default_language,
         )
@@ -985,8 +992,10 @@ def _to_response(plan, current_execution_id: int = None) -> TestPlanResponse:
         filter_criteria=plan.filter_criteria,
         android_version_id=plan.android_version_id,
         ios_version_id=plan.ios_version_id,
+        web_version_id=getattr(plan, "web_version_id", None),
         android_version_name=plan.android_version.version_name if plan.android_version else None,
         ios_version_name=plan.ios_version.version_name if plan.ios_version else None,
+        web_version_name=plan.web_version.version_name if getattr(plan, "web_version", None) else None,
         schedule_enabled=bool(plan.schedule_enabled),
         feishu_webhook=plan.feishu_webhook,
         retry_count=plan.retry_count,
@@ -1014,6 +1023,7 @@ def _to_detail_response(plan) -> TestPlanDetailResponse:
         filter_criteria=plan.filter_criteria,
         android_version_id=plan.android_version_id,
         ios_version_id=plan.ios_version_id,
+        web_version_id=getattr(plan, "web_version_id", None),
         schedule_enabled=bool(plan.schedule_enabled),
         feishu_webhook=plan.feishu_webhook,
         retry_count=plan.retry_count,

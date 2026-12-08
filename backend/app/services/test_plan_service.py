@@ -59,6 +59,7 @@ class TestPlanService:
             filter_criteria=None,
             android_version_id=data.android_version_id,
             ios_version_id=data.ios_version_id,
+            web_version_id=getattr(data, "web_version_id", None),
             retry_count=data.retry_count,
             timeout_minutes=data.timeout_minutes,
             schedule_cron=data.schedule_cron,
@@ -239,6 +240,7 @@ class TestPlanService:
         # 执行时动态选择的APP版本（None时回退到计划默认配置）
         android_version_id: Optional[int] = None,
         ios_version_id: Optional[int] = None,
+        web_version_id: Optional[int] = None,
     ) -> Optional[TestPlanExecution]:
         """执行测试计划
 
@@ -275,6 +277,7 @@ class TestPlanService:
         # 优先使用执行时传入的版本，回退到计划默认配置
         effective_android_version_id = android_version_id if android_version_id is not None else plan.android_version_id
         effective_ios_version_id = ios_version_id if ios_version_id is not None else plan.ios_version_id
+        effective_web_version_id = web_version_id if web_version_id is not None else getattr(plan, "web_version_id", None)
 
         # 过滤出实际在线且空闲的设备，并锁定设备行防止并发计划重复占用。
         available_devices = ExecutionService(self.db).lock_available_devices(runtime_devices)
@@ -316,6 +319,7 @@ class TestPlanService:
                 # 传递有效的APP版本（已应用执行时覆盖逻辑）
                 android_version_id=effective_android_version_id,
                 ios_version_id=effective_ios_version_id,
+                web_version_id=effective_web_version_id,
                 # 传递APP语言设置
                 app_language=effective_app_language,
                 app_default_language=app_default_language,
@@ -473,6 +477,7 @@ class TestPlanService:
         logger.info(f"====== 预下载安装包 ======")
         effective_android_version_id = android_version_id if android_version_id is not None else plan.android_version_id
         effective_ios_version_id = ios_version_id if ios_version_id is not None else plan.ios_version_id
+        effective_web_version_id = web_version_id if web_version_id is not None else getattr(plan, "web_version_id", None)
 
         # Android 版本
         if effective_android_version_id:

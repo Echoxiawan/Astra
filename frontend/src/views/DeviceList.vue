@@ -28,6 +28,9 @@
               <el-option :label="$t('device.android')" value="android">
                 <i class="el-icon-mobile"></i> {{ $t('device.android') }}
               </el-option>
+              <el-option :label="$t('device.web')" value="web">
+                <i class="el-icon-monitor"></i> {{ $t('device.web') }}
+              </el-option>
             </el-select>
             <el-select v-model="filters.status" :placeholder="$t('device.allStatus')" clearable size="small" class="filter-item" @change="loadData">
               <el-option :label="$t('device.online')" value="online" />
@@ -58,7 +61,7 @@
           <el-table-column prop="name" :label="$t('device.deviceName')" show-overflow-tooltip min-width="140">
              <template slot-scope="scope">
                 <div class="device-name-cell">
-                  <i :class="scope.row.platform === 'ios' ? 'el-icon-apple' : 'el-icon-mobile'" class="platform-icon"></i>
+                  <i :class="platformIcon(scope.row.platform)" class="platform-icon"></i>
                   <span class="name-text">{{ scope.row.name }}</span>
                 </div>
              </template>
@@ -66,8 +69,8 @@
 
           <el-table-column prop="platform" :label="$t('device.platform')" width="110" align="center">
             <template slot-scope="scope">
-              <el-tag :type="scope.row.platform === 'ios' ? '' : 'success'" size="mini">
-                {{ scope.row.platform === 'ios' ? $t('device.ios') : $t('device.android') }}
+              <el-tag :type="platformTagType(scope.row.platform)" size="mini">
+                {{ platformLabel(scope.row.platform) }}
               </el-tag>
             </template>
           </el-table-column>
@@ -210,20 +213,42 @@
           <el-input v-model="form.name" :placeholder="$t('device.pleaseInputDeviceName')" />
         </el-form-item>
           <el-form-item :label="$t('device.platform')" prop="platform">
-            <el-select v-model="form.platform" :placeholder="$t('device.pleaseSelectPlatform')" style="width: 100%">
+            <el-select v-model="form.platform" :placeholder="$t('device.pleaseSelectPlatform')" style="width: 100%" @change="handlePlatformChange">
             <el-option :label="$t('device.ios')" value="ios" />
             <el-option :label="$t('device.android')" value="android" />
+            <el-option :label="$t('device.web')" value="web" />
           </el-select>
         </el-form-item>
-        <el-form-item :label="$t('device.udid')" prop="udid">
+        <el-form-item :label="$t('device.udid')" prop="udid" v-if="form.platform !== 'web'">
           <el-input v-model="form.udid" :placeholder="$t('device.pleaseInputUdid')" />
         </el-form-item>
-        <el-form-item :label="$t('device.system')" prop="os_version">
+        <el-form-item :label="$t('device.system')" prop="os_version" v-if="form.platform !== 'web'">
           <el-input v-model="form.os_version" :placeholder="$t('device.pleaseInputOsVersion')" />
         </el-form-item>
-        <el-form-item :label="$t('device.appiumUrl')" prop="appium_server_url">
-          <el-input v-model="form.appium_server_url" placeholder="http://localhost:4723" />
+        <el-form-item
+          :label="form.platform === 'web' ? $t('device.playwrightWsUrl') : $t('device.appiumUrl')"
+          prop="appium_server_url"
+        >
+          <el-input
+            v-model="form.appium_server_url"
+            :placeholder="form.platform === 'web' ? $t('device.playwrightWsPlaceholder') : 'http://localhost:4723'"
+          />
         </el-form-item>
+        <template v-if="form.platform === 'web'">
+          <el-form-item :label="$t('device.browserType')">
+            <el-select v-model="webBrowserPreset.browser" style="width: 100%">
+              <el-option label="Chromium" value="chromium" />
+              <el-option label="Firefox" value="firefox" />
+              <el-option label="WebKit" value="webkit" />
+            </el-select>
+          </el-form-item>
+          <el-form-item :label="$t('device.viewportPreset')">
+            <el-radio-group v-model="webBrowserPreset.mode">
+              <el-radio label="desktop">{{ $t('device.desktopViewport') }}</el-radio>
+              <el-radio label="mobile_h5">{{ $t('device.mobileH5Viewport') }}</el-radio>
+            </el-radio-group>
+          </el-form-item>
+        </template>
         <el-form-item :label="$t('device.deviceGroup')">
           <el-select v-model="form.group_id" :placeholder="$t('device.pleaseSelectGroup')" clearable style="width: 100%">
             <el-option
@@ -305,6 +330,7 @@
 
 <script>
 import { getDevices, createDevice, updateDevice, deleteDevice, getDeviceGroups, getDeviceTags, discoverDevices, syncDevices, batchSetGroup, batchSetTags, getAppiumServers, getDeviceWdaStatus, buildDeviceWda } from '@/api/devices'
+import { getPlatformIcon, getPlatformLabel, getPlatformTagType } from '@/utils/platform'
 
 export default {
   name: 'DeviceList',
@@ -356,14 +382,31 @@ export default {
         udid: '',
         os_version: '',
         appium_server_url: 'http://localhost:4723',
+        browser_config: null,
         group_id: null,
         tag_ids: []
+      },
+      webBrowserPreset: {
+        browser: 'chromium',
+        mode: 'desktop'
       },
       rules: {
         name: [{ required: true, message: this.$t('device.pleaseInputDeviceName'), trigger: 'blur' }],
         platform: [{ required: true, message: this.$t('device.pleaseSelectPlatform'), trigger: 'change' }],
-        udid: [{ required: true, message: this.$t('device.pleaseInputUdid'), trigger: 'blur' }],
-        appium_server_url: [{ required: true, message: this.$t('device.pleaseInputAppiumUrl'), trigger: 'blur' }]
+        udid: [{
+          validator: (rule, value, callback) => {
+            if (this.form.platform === 'web' || (value && value.trim())) return callback()
+            callback(new Error(this.$t('device.pleaseInputUdid')))
+          },
+          trigger: 'blur'
+        }],
+        appium_server_url: [{
+          validator: (rule, value, callback) => {
+            if (this.form.platform === 'web' || (value && value.trim())) return callback()
+            callback(new Error(this.$t('device.pleaseInputAppiumUrl')))
+          },
+          trigger: 'blur'
+        }]
       }
     }
   },
@@ -505,18 +548,26 @@ export default {
     showDialog(row) {
       if (row) {
         this.editingId = row.id
-        this.form = { 
+        const cfg = row.browser_config || {}
+        this.webBrowserPreset = {
+          browser: cfg.browser || 'chromium',
+          mode: cfg.is_mobile ? 'mobile_h5' : 'desktop'
+        }
+        this.form = {
           ...row,
+          browser_config: row.browser_config || null,
           tag_ids: (row.tags || []).map(t => t.id)
         }
       } else {
         this.editingId = null
+        this.webBrowserPreset = { browser: 'chromium', mode: 'desktop' }
         this.form = {
           name: '',
           platform: '',
           udid: '',
           os_version: '',
           appium_server_url: 'http://localhost:4723',
+          browser_config: null,
           group_id: null,
           tag_ids: []
         }
@@ -526,6 +577,20 @@ export default {
         this.$refs.form?.clearValidate()
       })
     },
+    platformIcon(platform) {
+      return getPlatformIcon(platform)
+    },
+    platformTagType(platform) {
+      return getPlatformTagType(platform)
+    },
+    platformLabel(platform) {
+      return getPlatformLabel(platform, this.$t.bind(this))
+    },
+    handlePlatformChange(val) {
+      if (val === 'web' && this.form.appium_server_url === 'http://localhost:4723') {
+        this.form.appium_server_url = ''
+      }
+    },
     async handleSubmit() {
       try {
         await this.$refs.form.validate()
@@ -533,13 +598,27 @@ export default {
         return
       }
 
+      const payload = { ...this.form }
+      if (payload.platform === 'web') {
+        const isMobile = this.webBrowserPreset.mode === 'mobile_h5'
+        payload.browser_config = {
+          browser: this.webBrowserPreset.browser || 'chromium',
+          is_mobile: isMobile,
+          has_touch: isMobile,
+          headless: true,
+          viewport: isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+          ws_endpoint: (payload.appium_server_url || '').startsWith('ws') ? payload.appium_server_url : ''
+        }
+        payload.os_version = `${this.webBrowserPreset.browser}${isMobile ? ' H5' : ''}`
+      }
+
       this.submitting = true
       try {
         if (this.editingId) {
-          await updateDevice(this.editingId, this.form)
+          await updateDevice(this.editingId, payload)
           this.$message.success(this.$t('device.updateSuccess'))
         } else {
-          await createDevice(this.form)
+          await createDevice(payload)
           this.$message.success(this.$t('device.createSuccess'))
         }
         this.dialogVisible = false

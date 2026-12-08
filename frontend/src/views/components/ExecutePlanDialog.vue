@@ -60,6 +60,7 @@
           <el-radio-button :label="null">全部</el-radio-button>
           <el-radio-button label="ios"><i class="el-icon-apple"></i> iOS</el-radio-button>
           <el-radio-button label="android"><i class="el-icon-mobile-phone"></i> Android</el-radio-button>
+          <el-radio-button label="web"><i class="el-icon-monitor"></i> Web</el-radio-button>
         </el-radio-group>
       </div>
 
@@ -110,8 +111,8 @@
                   class="device-checkbox"
                 >
                   <i
-                    :class="device.platform === 'android' ? 'el-icon-mobile-phone' : 'el-icon-apple'"
-                    :style="{ color: device.platform === 'android' ? '#67C23A' : '#909399' }"
+                    :class="device.platform === 'android' ? 'el-icon-mobile-phone' : (device.platform === 'web' ? 'el-icon-monitor' : 'el-icon-apple')"
+                    :style="{ color: device.platform === 'android' ? '#67C23A' : (device.platform === 'web' ? '#E6A23C' : '#909399') }"
                   ></i>
                   {{ device.name }}
                 </el-checkbox>
@@ -208,6 +209,28 @@
               计划默认：{{ defaultIosVersion.version_name }}
             </div>
           </div>
+          <div class="version-col">
+            <label><i class="el-icon-monitor"></i> Web 站点环境</label>
+            <el-select
+              v-model="form.web_version_id"
+              placeholder="使用计划默认环境"
+              clearable
+              filterable
+              style="width: 100%"
+              size="small"
+              :loading="loadingVersions"
+            >
+              <el-option
+                v-for="v in webVersions"
+                :key="v.id"
+                :label="`${v.version_name} (${v.bundle_id || ''})`"
+                :value="v.id"
+              />
+            </el-select>
+            <div class="version-hint" v-if="defaultWebVersion">
+              计划默认：{{ defaultWebVersion.version_name }}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -297,10 +320,12 @@ export default {
       tagList: [],
       androidVersions: [],
       iosVersions: [],
+      webVersions: [],
       defaultAndroidVersion: null,
       defaultIosVersion: null,
+      defaultWebVersion: null,
       planDetail: null,
-      scriptOptions: { platform_languages: { android: [], ios: [] }, cases: [] },
+      scriptOptions: { platform_languages: { android: [], ios: [], web: [] }, cases: [] },
       // 计划里离线/繁忙的设备：不渲染、不勾选、不提交，但回写计划时原样保留
       unavailablePlanDeviceIds: [],
 
@@ -315,6 +340,7 @@ export default {
         // 版本（null = 使用计划默认值）
         android_version_id: null,
         ios_version_id: null,
+        web_version_id: null,
       }
     }
   },
@@ -393,6 +419,7 @@ export default {
         this.form.app_default_language = detail.app_default_language || null
         this.form.android_version_id = null
         this.form.ios_version_id = null
+        this.form.web_version_id = null
         this.form.device_ids = []
         this.unavailablePlanDeviceIds = []
         this.form.group_ids = []
@@ -474,8 +501,10 @@ export default {
         const versions = res.items || []
         this.androidVersions = versions.filter(v => v.platform === 'android')
         this.iosVersions = versions.filter(v => v.platform === 'ios')
+        this.webVersions = versions.filter(v => v.platform === 'web')
         this.defaultAndroidVersion = this.androidVersions.find(v => v.id === planDetail.android_version_id) || null
         this.defaultIosVersion = this.iosVersions.find(v => v.id === planDetail.ios_version_id) || null
+        this.defaultWebVersion = this.webVersions.find(v => v.id === planDetail.web_version_id) || null
       } catch (e) {
         console.warn('加载版本列表失败', e)
       } finally {
@@ -562,6 +591,9 @@ export default {
         if (this.form.ios_version_id) {
           savePayload.ios_version_id = this.form.ios_version_id
         }
+        if (this.form.web_version_id) {
+          savePayload.web_version_id = this.form.web_version_id
+        }
         // 仅指定设备模式时保存设备列表（其他模式是动态条件，不适合持久化到计划）
         // 合并回离线/繁忙设备：它们没渲染出来，用户无从取消，保存时不能当成"已取消"删掉
         if (this.deviceMode === 'specify') {
@@ -587,6 +619,7 @@ export default {
           // 版本：null 由后端回退到计划默认
           android_version_id: this.form.android_version_id || null,
           ios_version_id: this.form.ios_version_id || null,
+          web_version_id: this.form.web_version_id || null,
         }
 
         const res = this.executionMode === 'script'

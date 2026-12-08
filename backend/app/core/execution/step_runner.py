@@ -1060,10 +1060,15 @@ class StepRunner:
             popup_close_count = sum(
                 1 for action in all_actions if action.get("is_closing_popup")
             )
+            context_switch_attempted_this_round = False
             for atomic_index in range(len(all_actions) + 1, max_atomic_actions + 1):
                 try:
+                    driver_ctx_type = getattr(
+                        self.ctx.driver, "current_context_type", "native"
+                    )
                     self.ctx.logger.info(
-                        f"🤖 AI 闭环规划第 {atomic_index} 个原子动作: {step.action}"
+                        f"🤖 AI 闭环规划第 {atomic_index} 个原子动作"
+                        f"（上下文={driver_ctx_type}）: {step.action}"
                     )
                     ai_response = self.ai_service.get_action_sync(
                         nl_instruction=step.action,
@@ -1078,6 +1083,7 @@ class StepRunner:
                         action_history=list(action_history),
                         single_action_mode=True,
                         previous_failure_feedback=current_failure_feedback,
+                        context_mode=("webview" if driver_ctx_type == "webview" else None),
                     )
                     if self._is_cancelled():
                         self.ctx.logger.info("任务已被取消（AI调用期间），丢弃结果")
@@ -1215,6 +1221,46 @@ class StepRunner:
                                         "不要重复滑动。"
                                     )
                                     continue
+                        # App+H5 混合上下文自动回退与按需切入：
+                        # 1) 在 Native 下找不到目标且页面存在可见 WebView -> 切入 WebView 重新规划
+                        # 2) 在 WebView 下找不到目标 -> 切回 NATIVE_APP 重新规划（如顶部原生返回/底部 Tab）
+                        if status == "not_found" and not context_switch_attempted_this_round:
+                            driver_ctx_type = getattr(
+                                self.ctx.driver, "current_context_type", "native"
+                            )
+                            if (
+                                driver_ctx_type == "native"
+                                and hasattr(self.ctx.driver, "has_visible_webview_in_native_xml")
+                                and hasattr(self.ctx.driver, "switch_to_webview")
+                                and self.ctx.driver.has_visible_webview_in_native_xml(
+                                    current_page_source
+                                )
+                            ):
+                                context_switch_attempted_this_round = True
+                                self.ctx.logger.info(
+                                    "🌐 Native 未定位到目标且检测到可见 WebView，尝试切入 WebView 重新识别..."
+                                )
+                                wv_meta = self.ctx.driver.switch_to_webview()
+                                if wv_meta:
+                                    current_page_source, current_screenshot_path = (
+                                        self._capture_action_state(step, "_switch_webview")
+                                    )
+                                    current_failure_feedback = None
+                                    continue
+                            elif (
+                                driver_ctx_type == "webview"
+                                and hasattr(self.ctx.driver, "switch_to_native")
+                            ):
+                                context_switch_attempted_this_round = True
+                                self.ctx.logger.info(
+                                    "🔄 WebView 未定位到目标，尝试切回 NATIVE_APP 重新识别..."
+                                )
+                                self.ctx.driver.switch_to_native()
+                                current_page_source, current_screenshot_path = (
+                                    self._capture_action_state(step, "_switch_native")
+                                )
+                                current_failure_feedback = None
+                                continue
                         if status == "blocked":
                             raise StepBlockedError(
                                 f"AI 无法继续步骤，状态={status}: {reason}"

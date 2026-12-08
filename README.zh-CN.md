@@ -4,34 +4,44 @@
 
 # Astra
 
-_面向 Android / iOS 真机的 AI 驱动 UI 自动化测试平台_
+_面向 Android / iOS（含 App+H5 混合应用）与 Web 的 AI 驱动 UI 自动化测试平台_
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](./LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Vue](https://img.shields.io/badge/Vue-2.7-4FC08D?style=flat-square&logo=vue.js&logoColor=white)](https://vuejs.org/)
 [![Appium](https://img.shields.io/badge/Appium-2-662D91?style=flat-square)](https://appium.io/)
-[![Platform](https://img.shields.io/badge/device-Android%20%7C%20iOS-lightgrey?style=flat-square)]()
+[![Playwright](https://img.shields.io/badge/Playwright-1.49-2EAD33?style=flat-square)](https://playwright.dev/)
+[![Platform](https://img.shields.io/badge/platform-Android%20%7C%20iOS%20%7C%20Web-lightgrey?style=flat-square)]()
 [![Docker](https://img.shields.io/badge/deploy-Docker%20Compose-2496ED?style=flat-square&logo=docker&logoColor=white)](./docker-compose.yml)
+[![Demo](https://img.shields.io/badge/演示站点-astra.aistores.top-1f8a70?style=flat-square)](https://astra.aistores.top)
 
-[English](./README.md) · 简体中文 · [用户手册](./docs/user-guide.zh-CN.md) · [贡献指南](./CONTRIBUTING.md) · [安全策略](./SECURITY.md)
+[English](./README.md) · 简体中文 · [在线演示](https://astra.aistores.top) · [用户手册](./docs/user-guide.zh-CN.md) · [贡献指南](./CONTRIBUTING.md) · [安全策略](./SECURITY.md)
 
 </div>
 
-Astra 是面向 Android、iOS 真机的开源 UI 自动化测试平台。测试人员用自然语言描述前置条件、操作步骤和断言，平台结合多模态 AI 与 Appium 理解页面、定位元素并执行操作；稳定用例可以生成独立 pytest + Appium 脚本，后续回归不再调用 AI。
+Astra 是面向 **Android / iOS 真机（含 App+H5 混合应用）** 与 **WebUI** 的开源 UI 自动化测试平台。测试人员用自然语言描述前置条件、操作步骤和断言，平台结合多模态 AI 与 **Appium 2**（移动端与 WebView 混合页面）及独立的 **Playwright** 引擎（桌面 Web 与移动 H5 模拟）理解页面、定位元素并执行操作；稳定用例可以生成独立的 `pytest + Appium` 或 `pytest + Playwright` 脚本，后续回归不再调用 AI。
 
-Astra 负责设备、应用版本、用例、套件、测试计划、执行记录和报告的统一管理，并把每次 AI 执行沉淀为可下载、可审计的脚本。它不依赖云真机农场，设备、模型接口、对象存储和运行数据都由部署方自行控制。
+Astra 负责真机设备与 Web 浏览器槽位、应用版本与 Web 环境、用例、套件、测试计划、执行记录和报告的统一管理，并把每次 AI 执行沉淀为可下载、可审计的脚本。它不依赖云真机农场，设备、浏览器、模型接口、对象/本地存储和运行数据都由部署方自行控制。
 
 完整界面和操作流程见 [用户手册](./docs/user-guide.zh-CN.md)。
+
+## 在线演示
+
+- **演示地址**：https://astra.aistores.top
+- **演示账号**：`demo` / `demo123`
+
+> [!NOTE]
+> 演示站点仅供界面展示与流程体验，未配置 AI 模型密钥及真机环境，测试执行等相关功能不可用。
 
 ## 工作流
 
 ```mermaid
 flowchart LR
-    C["自然语言用例"] --> A["AI 页面理解"]
-    A --> E["Appium 执行真机操作"]
+    C["自然语言用例"] --> A["AI 页面 / DOM 理解"]
+    A --> E["Appium (Android/iOS/H5) 或 Playwright (WebUI)"]
     E --> R["步骤日志 / 截图 / 断言"]
-    E -->|成功执行| S["独立 pytest + Appium 脚本"]
+    E -->|成功执行| S["独立 pytest + Appium / Playwright 脚本"]
     S --> P["脚本回归"]
     R --> P
     P --> D["执行记录与报告"]
@@ -46,14 +56,16 @@ flowchart LR
 
 ## 核心能力
 
-- **AI 执行与脚本沉淀** — 多模态模型读取页面树和截图，执行自然语言步骤；成功轨迹生成可独立运行的 pytest + Appium 脚本。
-- **多设备与多节点调度** — 同设备串行、跨设备并行，支持按平台、分组、标签或指定设备执行。
-- **完整测试管理** — 应用、版本、业务模块、用例、套件、计划、定时任务、执行记录和报告。
-- **平台与语言维度** — Android / iOS 脚本分开保存，按被测 App 的目标语言维护不同版本。
+- **AI 执行与脚本沉淀** — 多模态模型读取页面树 / DOM 快照和截图，执行自然语言步骤；成功轨迹生成可独立运行的 `pytest + Appium` 或 `pytest + Playwright` 脚本。
+- **App + H5 混合自动化** — 支持 `NATIVE_APP ↔ WEBVIEW_*` 惰性上下文切换、Shadow DOM 与同源 iframe DOM 快照、React/Vue 受控输入同步，以及混合上下文 Appium 脚本生成。
+- **独立 WebUI 引擎（Playwright）** — 与移动端驱动完全解耦的 Playwright 执行引擎，支持桌面端与移动 H5 视口/触控模拟、多标签页切换、`storage_state` 登录态复用，以及独立 `pytest + Playwright` 脚本回放。
+- **多设备与多槽位调度** — 同设备/同槽位串行、跨设备与 Web 浏览器槽位并行，支持按平台（`android` / `ios` / `web`）、分组、标签或指定目标执行。
+- **完整测试管理** — 应用与 Web 环境、版本、业务模块、用例、套件、计划、定时任务、执行记录和报告。
+- **平台与语言维度** — Android / iOS / Web 脚本分开保存，按目标语言维护不同版本。
 - **iOS 宿主机级签名** — 每台 Appium 宿主机单独配置 Xcode Org ID、签名身份和 Keychain 密码，多台 Mac 可独立构建 WDA。
 - **Echobench 产物导入** — 直接导入 `app-steps.py` 和 AI 用例 CSV，把已有录制结果转成 Astra 用例与平台脚本。
 - **可观测性** — 步骤日志、截图、断言、失败原因、Worker 监控、操作日志和飞书通知。
-- **开源可部署** — Docker Compose 编排 Web、API、Worker 和 Beat；设备侧 Appium 与设备代理独立运行，部署边界清晰。
+- **开源可部署** — Docker Compose 编排 Web、API、Worker、Beat 和 `playwright-server`；设备侧 Appium 与设备代理独立运行，并支持无 OSS 时的本地存储兜底（`LOCAL_STORAGE_FALLBACK=true`）。
 
 ## 快速开始
 
@@ -61,19 +73,20 @@ flowchart LR
 
 - MySQL 8.x，数据库字符集建议 `utf8mb4`。
 - Redis 6.x，API 与 Celery Worker 都必须能访问。
-- Appium 2，以及 Android 的 UiAutomator2 或 iOS 的 XCUITest 驱动。
+- Appium 2，以及 Android 的 UiAutomator2 或 iOS 的 XCUITest 驱动（仅运行真机自动化时需要；纯 WebUI 场景可省略）。
+- Playwright Server（已集成在 `docker-compose.yml` 中，用于 WebUI 执行）。
 - 兼容 OpenAI API 的多模态模型服务。
-- 阿里云 OSS Bucket（截图、安装包和脚本存储依赖 OSS）。
+- 阿里云 OSS Bucket（或设置 `LOCAL_STORAGE_FALLBACK=true` 在开发/演示环境改用本地磁盘存储）。
 - LDAP 服务；仅本地开发可通过 `TEST_USERS` 绕过 LDAP。
 - Docker 部署需要 Docker Engine 和 Docker Compose v2。
 
 ### Docker 启动
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/Echoxiawan/Astra.git
 cd Astra
 cp backend/.env.example backend/.env
-# 编辑 backend/.env，至少填写数据库、Redis、AI 和 OSS
+# 编辑 backend/.env，填写数据库、Redis、AI 和 OSS（或开启 LOCAL_STORAGE_FALLBACK=true）
 docker compose up -d --build
 
 # 已有数据库升级时执行迁移
@@ -87,7 +100,7 @@ curl http://localhost:8000/api/health
 # 输出：{"status":"ok","service":"Astra"}
 ```
 
-浏览器打开 `http://localhost:3011`。Docker Compose 只启动 `frontend`、`backend`、`celery-worker` 和 `celery-beat`；MySQL、Redis、Appium、OSS 和 AI 服务都是外部依赖。
+浏览器打开 `http://localhost:3011`。Docker Compose 启动 `frontend`、`backend`、`celery-worker`、`celery-beat` 和 `playwright-server`；MySQL、Redis、Appium、OSS（可选）和 AI 服务为外部依赖。
 
 ### 设备宿主机
 
@@ -195,11 +208,16 @@ CSV 列固定为 `用例标题,序号,操作步骤,断言`，每行一个步骤�
 | `OSS_ACCESS_KEY_SECRET` | 空 | 阿里云 OSS Access Key Secret |
 | `OSS_REGION` | `cn-shenzhen` | OSS Region |
 | `OSS_BUCKET_NAME` | 空 | OSS Bucket |
+| `LOCAL_STORAGE_FALLBACK` | `false` | 未配置 OSS 时是否回退到本地 `/uploads` 存储 |
+| `LOCAL_STORAGE_DIR` | `/app/uploads` | 本地存储回退目录 |
+| `PLAYWRIGHT_SERVER_URL` | `ws://playwright-server:3000/` | WebUI 独立 Playwright Server WebSocket 地址 |
+| `WEB_STORAGE_STATE_DIR` | `/app/temp/web_storage_state` | WebUI 登录态 `storage_state` 持久化目录 |
 | `LDAP_SERVER` | `ldap://localhost:389` | LDAP 地址 |
 | `JWT_SECRET_KEY` | `change-me-in-production` | JWT 签名密钥，生产必须更换 |
 | `TEST_USERS` | 空 | 跳过 LDAP 的本地测试用户，生产禁用 |
 | `BASE_URL` | `http://localhost:8000` | 报告和安装包下载使用的外部地址 |
 | `DEFAULT_APPIUM_URL` | `http://localhost:4723` | 默认 Appium 节点 |
+| `ANDROID_CHROMEDRIVER_AUTODOWNLOAD` | `false` | 启动 `runtime/appium.sh` 时是否启用 `--allow-insecure chromedriver_autodownload`（Android H5 WebView 用） |
 | `IOS_XCODE_ORG_ID` | 空 | iOS 全局兜底 Team ID |
 | `IOS_XCODE_SIGNING_ID` | `Apple Development` | iOS 全局兜底签名身份 |
 | `IOS_KEYCHAIN_PASSWORD` | 空 | 旧版全局 Keychain 密码兼容配置 |
@@ -218,12 +236,13 @@ Astra/
 ├── backend/
 │   ├── app/api/             # HTTP API 与 WebSocket
 │   ├── app/core/            # 执行引擎、断言、会话、AI 与日志
-│   ├── app/services/        # 设备、AI、OSS、报告等业务服务
+│   │   └── web/             # 独立 Playwright WebUI 引擎与 DOM 快照/校验
+│   ├── app/services/        # 设备、AI、OSS/本地存储、脚本生成与报告服务
 │   ├── app/tasks/           # Celery Worker 与 Beat 任务
 │   ├── migrations/          # Alembic 数据库迁移
-│   └── tests/               # pytest 测试
+│   └── tests/               # pytest 单元测试与真实浏览器集成测试
 ├── frontend/                # Vue 2 管理界面与 Nginx 配置
-├── docker-compose.yml       # Web、API、Worker、Beat 编排
+├── docker-compose.yml       # Web、API、Worker、Beat 与 Playwright Server 编排
 └── docs/                    # 用户手册、截图与联系方式
 ```
 
@@ -239,7 +258,7 @@ Astra/
 
 **AI 执行成功但没有生成脚本？**
 
-脚本生成依赖 OSS。确认 `OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET`、`OSS_REGION` 和 `OSS_BUCKET_NAME` 已配置；只有手动发起的非调试单用例成功执行才会生成脚本。
+脚本保存依赖阿里云 OSS（`OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET`、`OSS_REGION`、`OSS_BUCKET_NAME`）或本地存储兜底（`LOCAL_STORAGE_FALLBACK=true`）；另外只有手动发起的非调试单用例成功执行才会生成脚本。
 
 **iOS 首次构建设备失败？**
 
@@ -298,4 +317,4 @@ PR 打开或更新后，CLA 机器人会自动评论签名模板，并设置 `CL
 
 ## 致谢
 
-Astra 构建在 Appium、FastAPI、SQLAlchemy、Celery、Vue、Element UI 和阿里云 OSS 之上。Echobench 提供了移动端录制与导出工作流，Astra 支持直接导入它的 AI 用例 CSV 与 Python 脚本产物。
+Astra 构建在 Appium、Playwright、FastAPI、SQLAlchemy、Celery、Vue、Element UI 和阿里云 OSS 之上。Echobench 提供了移动端录制与导出工作流，Astra 支持直接导入它的 AI 用例 CSV 与 Python 脚本产物。

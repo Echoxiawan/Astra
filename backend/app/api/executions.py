@@ -246,6 +246,8 @@ def get_execution(request: Request, execution_id: int, db: Session = Depends(get
     android_bundle_id = None
     ios_version_name = None
     ios_bundle_id = None
+    web_version_name = None
+    web_bundle_id = None
     
     # Android版本信息
     if execution.android_version_id:
@@ -266,6 +268,17 @@ def get_execution(request: Request, execution_id: int, db: Session = Depends(get
             ios_bundle_id = ios_version.bundle_id
             if not app_name:
                 app = db.query(App).filter(App.id == ios_version.app_id).first()
+                if app:
+                    app_name = app.name
+
+    # Web站点环境版本信息
+    if getattr(execution, "web_version_id", None):
+        web_version = db.query(AppVersion).filter(AppVersion.id == execution.web_version_id).first()
+        if web_version:
+            web_version_name = web_version.version_name
+            web_bundle_id = web_version.bundle_id
+            if not app_name:
+                app = db.query(App).filter(App.id == web_version.app_id).first()
                 if app:
                     app_name = app.name
     
@@ -299,6 +312,8 @@ def get_execution(request: Request, execution_id: int, db: Session = Depends(get
         "android_bundle_id": android_bundle_id,
         "ios_version_name": ios_version_name,
         "ios_bundle_id": ios_bundle_id,
+        "web_version_name": web_version_name,
+        "web_bundle_id": web_bundle_id,
         "app_language": execution.app_language,
         "app_default_language": execution.app_default_language,
         "appium_scripts": {
@@ -359,6 +374,14 @@ def create_execution(
         ).first()
         if not ios_version:
             raise HTTPException(status_code=400, detail="Invalid iOS version")
+
+    if getattr(execution_in, "web_version_id", None):
+        web_version = db.query(AppVersion).filter(
+            AppVersion.id == execution_in.web_version_id,
+            AppVersion.platform == "web"
+        ).first()
+        if not web_version:
+            raise HTTPException(status_code=400, detail="Invalid Web version")
     
     execution_service = ExecutionService(db)
     execution = execution_service.create_execution(execution_in)

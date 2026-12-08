@@ -8,6 +8,8 @@ import time
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, Iterator, Optional
 from app.core.logger import get_logger
+from app.core.web.dom_snapshot import is_web_snapshot_xml, parse_web_snapshot_meta
+from app.core.web.dom_wait import build_web_page_signature, has_web_loading_indicators
 
 logger = get_logger()
 
@@ -165,6 +167,9 @@ def count_clickable_elements(page_source: str) -> int:
     几乎恒为真，开屏页/加载页等待完全失效。这里改为解析 XML 后按
     “可见性 + 可交互性”统计；解析失败时返回 0，由调用方走保守降级。
     """
+    if is_web_snapshot_xml(page_source):
+        meta = parse_web_snapshot_meta(page_source)
+        return int(meta.get("interactive_count", 0)) if meta else 0
     root = _parse_page_tree(page_source)
     if root is None:
         return 0
@@ -195,6 +200,8 @@ def has_loading_indicators(page_source: str) -> bool:
     字符串上搜索 progress/launch，连隐藏的 ProgressBar 和 Launcher 属性都会
     命中，导致每次等待都必然等满超时。
     """
+    if is_web_snapshot_xml(page_source):
+        return has_web_loading_indicators(page_source)
     root = _parse_page_tree(page_source)
     if root is None:
         return False
@@ -244,6 +251,8 @@ def build_page_signature(page_source: str) -> str:
     旧签名因此永远无法“连续稳定”，只能等满超时。
     """
     source = _safe_page_source(page_source)
+    if is_web_snapshot_xml(source):
+        return build_web_page_signature(source)
     return _build_signature_from_root(_parse_page_tree(source), source)
 
 
@@ -254,6 +263,16 @@ def analyze_page_state(page_source: str) -> Dict[str, Any]:
     等待循环，抵消本次修复带来的性能收益。
     """
     source = _safe_page_source(page_source)
+    if is_web_snapshot_xml(source):
+        meta = parse_web_snapshot_meta(source) or {}
+        interactive_count = int(meta.get("interactive_count") or 0)
+        return {
+            "signature": build_web_page_signature(source),
+            "clickable_count": interactive_count,
+            "has_clickable": interactive_count > 0,
+            "loading_detected": has_web_loading_indicators(source),
+            "node_count": int(meta.get("node_count") or source.count("<")),
+        }
     root = _parse_page_tree(source)
     clickable_count = _count_clickable_from_root(root) if root is not None else 0
     loading_detected = _has_loading_from_root(root) if root is not None else False

@@ -27,6 +27,7 @@ class Execution(Base):
     # APP版本选择（执行时指定，可选）
     android_version_id = Column(BigInteger, ForeignKey("app_version.id"), nullable=True, comment="Android版本ID")
     ios_version_id = Column(BigInteger, ForeignKey("app_version.id"), nullable=True, comment="iOS版本ID")
+    web_version_id = Column(BigInteger, ForeignKey("app_version.id"), nullable=True, comment="Web站点环境版本ID")
     # APP语言设置（执行时指定，可选）: "english" | "arabic"
     app_language = Column(String(20), nullable=True, comment="APP语言设置")
     # APP默认语言（安装后默认语言）: "chinese" | "english" | "arabic"
@@ -45,6 +46,7 @@ class Execution(Base):
     test_case = relationship("TestCase", back_populates="executions")
     android_version = relationship("AppVersion", foreign_keys=[android_version_id])
     ios_version = relationship("AppVersion", foreign_keys=[ios_version_id])
+    web_version = relationship("AppVersion", foreign_keys=[web_version_id])
     plan_execution = relationship("TestPlanExecution", back_populates="case_executions")
     execution_devices = relationship("ExecutionDevice", back_populates="execution", cascade="all, delete-orphan")
 

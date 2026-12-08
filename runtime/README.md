@@ -5,7 +5,7 @@
   <a href="../README.md">Project README</a>
 </p>
 
-This directory groups four independent runtime entries; it does not make them one service. `appium.sh` and `device_agent.py` are required on every device host. `celery.sh` and `kill_celery.sh` are only for the Astra backend host in non-Docker deployments. They do not start or stop one another and do not require system-service registration.
+This directory groups four independent runtime entries; it does not make them one service. `appium.sh` and `device_agent.py` are required on every real-device host (not needed for WebUI-only deployments, which use the independent `playwright-server` service in `docker-compose.yml`). `celery.sh` and `kill_celery.sh` are only for the Astra backend host in non-Docker deployments. They do not start or stop one another and do not require system-service registration.
 
 | Entry | Run location | Docker deployment | Non-Docker deployment | Port |
 | --- | --- | --- | --- | --- |
@@ -27,7 +27,7 @@ This directory groups four independent runtime entries; it does not make them on
 ./runtime/appium.sh stop
 ```
 
-It reads `backend/.env`, writes logs to `backend/logs/`, and PIDs to `backend/pids/`. The default listener is `0.0.0.0:4723`; expose it only on a trusted network. See the [Appium guide](../backend/APPIUM_README.md).
+It reads `backend/.env`, writes logs to `backend/logs/`, and PIDs to `backend/pids/`. The default listener is `0.0.0.0:4723`; expose it only on a trusted network. For Android App+H5 hybrid WebView testing, set `ANDROID_CHROMEDRIVER_AUTODOWNLOAD=true` in `backend/.env` so `appium.sh` passes `--allow-insecure chromedriver_autodownload`. See the [Appium guide](../backend/APPIUM_README.md).
 
 ## Device agent
 
@@ -100,10 +100,16 @@ Use it only when Celery does not respond and `celery.sh stop` cannot finish. For
 
 ### Astra in Docker, devices on another host
 
-- Compose manages Astra API, frontend, Worker, and Beat.
-- Manually run Appium and the device agent on every device host.
+- Compose manages Astra API, frontend, Worker, Beat, and `playwright-server` (for WebUI).
+- Manually run Appium and the device agent on every Android/iOS real-device host.
 - Register each Appium URL in Astra.
 - Do not run `celery.sh`.
+
+### WebUI-only deployment in Docker
+
+- Compose manages Astra API, frontend, Worker, Beat, and `playwright-server` (`ws://playwright-server:3000/`).
+- No Appium host or `device_agent.py` is required.
+- Create Web browser slots directly under **Device Center → Devices → Manual Add**.
 
 ### Local development
 

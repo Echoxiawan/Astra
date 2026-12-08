@@ -106,6 +106,8 @@ class DeviceSyncBackground:
                         )
                     ).all()
                     for db_device in server_db_devices:
+                        if get_enum_value(db_device.platform) == "web":
+                            continue
                         if get_enum_value(db_device.status) != "offline":
                             db_device.status = "offline"
                             total_offline += 1
@@ -200,6 +202,8 @@ class DeviceSyncBackground:
                     )
                 ).all()
                 for db_device in server_db_devices:
+                    if get_enum_value(db_device.platform) == "web":
+                        continue
                     if db_device.udid not in discovered_udids:
                         old_status = get_enum_value(db_device.status)
                         if old_status != "offline":

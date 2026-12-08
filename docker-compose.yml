@@ -63,6 +63,19 @@ services:
       - astra-net
     command: celery -A app.tasks beat --loglevel=info -s /tmp/celerybeat-schedule
 
+  # ===== WebUI 独立浏览器执行服务（Playwright Server） =====
+  playwright-server:
+    image: mcr.microsoft.com/playwright:v1.49.0-noble
+    container_name: astra-playwright-server
+    restart: unless-stopped
+    shm_size: '2gb'
+    init: true
+    command: npx -y playwright@1.49.0 run-server --port 3000 --host 0.0.0.0
+    ports:
+      - "3000:3000"
+    networks:
+      - astra-net
+
   # ===== 前端 =====
   frontend:
     build:

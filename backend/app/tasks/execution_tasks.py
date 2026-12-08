@@ -117,7 +117,18 @@ def execute_test_on_device(self, execution_device_id: int, *args, **kwargs):
             )
             return {"skipped": True, "reason": "stale_or_claimed"}
 
-        executor = TestExecutor(db, execution_device_id)
+        # 按平台分发独立执行器：WebUI 走完全独立的 WebTestExecutor，移动端走原 TestExecutor
+        device_platform = (
+            str(getattr(_pre_check.device.platform, "value", _pre_check.device.platform) or "").lower()
+            if _pre_check.device
+            else ""
+        )
+        if device_platform == "web":
+            from app.core.web.web_test_executor import WebTestExecutor
+
+            executor = WebTestExecutor(db, execution_device_id)
+        else:
+            executor = TestExecutor(db, execution_device_id)
 
         # 查询套件上下文（如果用例属于测试计划中的套件）
         exec_device = db.query(ExecutionDevice).filter(

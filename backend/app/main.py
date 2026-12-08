@@ -115,6 +115,14 @@ app.include_router(ws_router, tags=["WebSocket"])
 packages_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "temp", "downloads")
 os.makedirs(packages_dir, exist_ok=True)
 
+# 无 OSS 演示/本地存储回退模式：挂载 /uploads 静态目录供前端与 Worker 访问截图和脚本
+uploads_dir = getattr(settings, "LOCAL_STORAGE_DIR", "/app/uploads")
+try:
+    os.makedirs(uploads_dir, exist_ok=True)
+    app.mount("/uploads", StaticFiles(directory=uploads_dir), name="uploads")
+except Exception as _mount_err:
+    logger.warning(f"挂载 /uploads 静态目录失败（忽略）: {_mount_err}")
+
 # 安全的安装包下载接口（只允许 .apk 和 .ipa 文件）
 from fastapi.responses import FileResponse
 from fastapi import HTTPException

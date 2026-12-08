@@ -59,6 +59,7 @@ class TestPlan(Base):
     # 版本关联（可选，执行时使用）
     android_version_id = Column(BigInteger, ForeignKey("app_version.id"), comment="Android版本")
     ios_version_id = Column(BigInteger, ForeignKey("app_version.id"), comment="iOS版本")
+    web_version_id = Column(BigInteger, ForeignKey("app_version.id"), nullable=True, comment="Web站点环境版本")
     
     status = Column(Enum(TestPlanStatusEnum), default=TestPlanStatusEnum.draft)
     trigger_type = Column(Enum(TestPlanTriggerEnum), default=TestPlanTriggerEnum.manual)
@@ -86,6 +87,7 @@ class TestPlan(Base):
     app = relationship("App", back_populates="test_plans")
     android_version = relationship("AppVersion", foreign_keys=[android_version_id])
     ios_version = relationship("AppVersion", foreign_keys=[ios_version_id])
+    web_version = relationship("AppVersion", foreign_keys=[web_version_id])
     test_cases = relationship("TestCase", secondary=test_plan_cases, back_populates="test_plans")
     test_suites = relationship("TestSuite", secondary=test_plan_suites, back_populates="test_plans")
     devices = relationship("Device", secondary=test_plan_devices, backref="test_plans")

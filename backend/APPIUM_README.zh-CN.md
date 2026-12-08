@@ -92,6 +92,16 @@ Appium 状态
 
 服务器启动后会自动验证连接。
 
+#### Android App+H5 混合 WebView 支持
+
+若需要测试 Android App 内嵌的 H5 WebView 页面，可在 `backend/.env` 中开启 Chromedriver 自动下载：
+
+```dotenv
+ANDROID_CHROMEDRIVER_AUTODOWNLOAD=true
+```
+
+开启后，`runtime/appium.sh` 启动时会自动附加 `--allow-insecure chromedriver_autodownload`，以匹配真机 WebView 内核版本。请确保仅在受信内网环境中开启该选项。
+
 ### 停止服务器
 
 ```bash

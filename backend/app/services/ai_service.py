@@ -17,6 +17,11 @@ from app.services.ai_provider_pool import (
     is_budget_exhausted_error,
 )
 from app.utils.locator_stability import assert_reusable_locator
+from app.core.web.dom_validator import (
+    build_web_action_system_prompt,
+    is_web_context_mode,
+    validate_web_actions,
+)
 
 logger = get_logger()
 
@@ -127,8 +132,17 @@ class AIService:
         return await self.provider_pool.execute_async(request)
     
     @staticmethod
-    def build_action_system_prompt(platform: str, single_action_mode: bool = False) -> str:
+    def build_action_system_prompt(
+        platform: str,
+        single_action_mode: bool = False,
+        context_mode: Optional[str] = None,
+    ) -> str:
         """构造只含稳定规则和当前平台差异的系统提示词。"""
+        if is_web_context_mode(platform, context_mode):
+            return build_web_action_system_prompt(
+                is_webview=(str(context_mode or "").strip().lower() == "webview"),
+                single_action_mode=single_action_mode,
+            )
         is_ios = str(platform or "").lower().startswith("ios")
         platform_rules = (
             "iOS 的 name、label、value 相互独立。StaticText/Image 可作文本锚点；"
@@ -220,15 +234,22 @@ input 必须有非空 text；swipe/scroll 必须有方向和滚动容器 locator
             image_data = None
             
             if image_path.startswith(('http://', 'https://')):
-                # 从 URL 下载图片
-                import httpx
-                with httpx.Client(timeout=30.0, verify=False) as client:
-                    response = client.get(image_path)
-                    if response.status_code == 200:
-                        image_data = response.content
-                    else:
-                        self.logger.warning(f"下载图片失败: {image_path}, status={response.status_code}")
-                        return None
+                # 本地存储回退模式下优先直接读共享卷文件，避免容器内回环访问公网 IP 失败
+                if "/uploads/" in image_path:
+                    rel_key = image_path.split("/uploads/", 1)[1].lstrip("/")
+                    local_candidate = Path(getattr(settings, "LOCAL_STORAGE_DIR", "/app/uploads")) / rel_key
+                    if local_candidate.is_file():
+                        image_data = local_candidate.read_bytes()
+                if image_data is None:
+                    # 从 URL 下载图片
+                    import httpx
+                    with httpx.Client(timeout=30.0, verify=False) as client:
+                        response = client.get(image_path)
+                        if response.status_code == 200:
+                            image_data = response.content
+                        else:
+                            self.logger.warning(f"下载图片失败: {image_path}, status={response.status_code}")
+                            return None
             else:
                 # 本地文件
                 path = Path(image_path)
@@ -423,6 +444,7 @@ input 必须有非空 text；swipe/scroll 必须有方向和滚动容器 locator
         action_history: Optional[List[Dict[str, Any]]] = None,
         single_action_mode: bool = False,
         previous_failure_feedback: Optional[str] = None,
+        context_mode: Optional[str] = None,
         **kwargs
     ) -> Optional[Dict[str, Any]]:
         """
@@ -432,15 +454,21 @@ input 必须有非空 text；swipe/scroll 必须有方向和滚动容器 locator
             current_language: 当前APP语言 ("english" 或 "arabic")，用于优化 AI 提示词
             previous_failure_feedback: 步骤级重试时，上一次尝试失败的原因；
                 用于避免 AI 在新一轮重试中重复同样的错误判断或定位器
+            context_mode: 上下文模式（可选 "native" / "webview" / "web"）
         """
         try:
-            self.logger.info(f"AI 请求: {nl_instruction} (平台: {platform}, 语言: {current_language})")
+            web_mode = is_web_context_mode(platform, context_mode)
+            self.logger.info(
+                f"AI 请求: {nl_instruction} (平台: {platform}, 上下文: {context_mode or 'default'}, 语言: {current_language})"
+            )
 
             has_screenshot = screenshot_path is not None
 
-            # 页面源码只使用 Appium 返回的原始 XML，不做过滤、裁剪或压缩。
+            # 页面源码只使用驱动返回的 XML（移动端原始 XML / Web 精简 DOM XML）。
             system_prompt = self.build_action_system_prompt(
-                platform, single_action_mode=single_action_mode
+                platform,
+                single_action_mode=single_action_mode,
+                context_mode=context_mode,
             )
             prompt = self.build_action_user_prompt(
                 instruction=nl_instruction, platform=platform, app_name=app_name,
@@ -493,23 +521,28 @@ input 必须有非空 text；swipe/scroll 必须有方向和滚动容器 locator
                     expected_result=expected_result,
                     action_history=action_history,
                     previous_failure_feedback=previous_failure_feedback,
+                    context_mode=context_mode,
                 )
-            self._normalize_sequential_input_actions(
-                parsed_result,
-                page_source=page_source,
-                platform=platform,
-            )
-            self._normalize_ios_option_row_actions(
-                parsed_result,
-                page_source=page_source,
-                platform=platform,
-                semantic_context=f"{nl_instruction} {expected_result}".strip(),
-            )
+            if not web_mode:
+                self._normalize_sequential_input_actions(
+                    parsed_result,
+                    page_source=page_source,
+                    platform=platform,
+                )
+                self._normalize_ios_option_row_actions(
+                    parsed_result,
+                    page_source=page_source,
+                    platform=platform,
+                    semantic_context=f"{nl_instruction} {expected_result}".strip(),
+                )
             self._normalize_action_safety(parsed_result, platform=platform)
             try:
                 self._validate_locator_only_actions(
-                    parsed_result, page_source=page_source, platform=platform,
+                    parsed_result,
+                    page_source=page_source,
+                    platform=platform,
                     semantic_context=f"{nl_instruction} {expected_result}".strip(),
+                    context_mode=context_mode,
                 )
             except ValueError as invalid_locator:
                 # 必须改写 prompt 后重试，不能原样重试：temperature=0 下同一 prompt
@@ -528,6 +561,7 @@ input 必须有非空 text；swipe/scroll 必须有方向和滚动容器 locator
                     action_history=action_history,
                     single_action_mode=single_action_mode,
                     previous_failure_feedback=previous_failure_feedback,
+                    context_mode=context_mode,
                 )
 
             # 简洁日志
@@ -556,6 +590,7 @@ input 必须有非空 text；swipe/scroll 必须有方向和滚动容器 locator
         expected_result: str = "",
         action_history: Optional[List[Dict[str, Any]]] = None,
         previous_failure_feedback: Optional[str] = None,
+        context_mode: Optional[str] = None,
     ) -> Dict[str, Any]:
         """闭环模式下模型返回数组时的协议纠错重试。
 
@@ -564,7 +599,7 @@ input 必须有非空 text；swipe/scroll 必须有方向和滚动容器 locator
         """
         self.logger.warning("⚠️ 闭环模式收到动作数组，附带协议说明重试一次")
         system_prompt = self.build_action_system_prompt(
-            platform, single_action_mode=True
+            platform, single_action_mode=True, context_mode=context_mode
         )
         base_prompt = self.build_action_user_prompt(
             instruction=instruction, platform=platform, app_name=app_name,
@@ -628,6 +663,7 @@ input 必须有非空 text；swipe/scroll 必须有方向和滚动容器 locator
         action_history: Optional[List[Dict[str, Any]]] = None,
         single_action_mode: bool = False,
         previous_failure_feedback: Optional[str] = None,
+        context_mode: Optional[str] = None,
     ) -> Any:
         """把定位器校验失败的原因回传给 AI，让它用真实属性值重新作答。
 
@@ -639,9 +675,10 @@ input 必须有非空 text；swipe/scroll 必须有方向和滚动容器 locator
         重试会重新读取当前页面并再次理解，不需要也不允许靠错误定位器侥幸运行。
         """
         self.logger.warning(f"⚠️ AI 返回的定位器不合规，附带原因重试一次: {reason}")
+        web_mode = is_web_context_mode(platform, context_mode)
 
         system_prompt = self.build_action_system_prompt(
-            platform, single_action_mode=single_action_mode
+            platform, single_action_mode=single_action_mode, context_mode=context_mode
         )
         base_prompt = self.build_action_user_prompt(
             instruction=instruction, platform=platform, app_name=app_name,
@@ -696,20 +733,24 @@ input 必须有非空 text；swipe/scroll 必须有方向和滚动容器 locator
         )
         if single_action_mode and isinstance(retry_parsed, list):
             raise ValueError("AI 修正后仍返回动作数组，闭环模式已拒绝执行")
-        self._normalize_sequential_input_actions(
-            retry_parsed, page_source=page_source, platform=platform
-        )
-        self._normalize_ios_option_row_actions(
-            retry_parsed,
-            page_source=page_source,
-            platform=platform,
-            semantic_context=f"{instruction} {expected_result}".strip(),
-        )
+        if not web_mode:
+            self._normalize_sequential_input_actions(
+                retry_parsed, page_source=page_source, platform=platform
+            )
+            self._normalize_ios_option_row_actions(
+                retry_parsed,
+                page_source=page_source,
+                platform=platform,
+                semantic_context=f"{instruction} {expected_result}".strip(),
+            )
         self._normalize_action_safety(retry_parsed, platform=platform)
         try:
             self._validate_locator_only_actions(
-                retry_parsed, page_source=page_source, platform=platform,
+                retry_parsed,
+                page_source=page_source,
+                platform=platform,
                 semantic_context=f"{instruction} {expected_result}".strip(),
+                context_mode=context_mode,
             )
         except ValueError as still_invalid:
             raise ValueError(
@@ -842,6 +883,7 @@ input 必须有非空 text；swipe/scroll 必须有方向和滚动容器 locator
         actions = parsed_result if isinstance(parsed_result, list) else [parsed_result]
         element_actions = {
             "click", "tap", "input", "type", "swipe", "scroll", "long_press",
+            "hover", "select", "upload_file",
         }
         for action in actions:
             if (
@@ -1299,13 +1341,21 @@ input 必须有非空 text；swipe/scroll 必须有方向和滚动容器 locator
     @staticmethod
     def _validate_locator_only_actions(
         parsed_result: Any, page_source: str = "", platform: str = "",
-        semantic_context: str = "",
+        semantic_context: str = "", context_mode: Optional[str] = None,
     ) -> None:
         """强制所有交互动作使用真实元素定位器。
 
         page_source 必须是**实际发给 AI 的那份 XML**（压缩后就传压缩后的），
         校验规则才成立：AI 只能引用它看得见的属性值。
         """
+        if is_web_context_mode(platform, context_mode):
+            validate_web_actions(
+                parsed_result,
+                page_source=page_source,
+                is_webview=(str(context_mode or "").strip().lower() == "webview"),
+                semantic_context=semantic_context,
+            )
+            return
         actions = parsed_result if isinstance(parsed_result, list) else [parsed_result]
         element_actions = {"click", "tap", "input", "type", "swipe", "scroll", "long_press"}
         independent_actions = {"wait", "open_url", "deeplink", "scheme"}

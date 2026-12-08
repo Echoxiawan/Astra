@@ -133,7 +133,10 @@ logger = logging.getLogger(__name__)
 #     真正滑到底；滑动目标要求唯一可见节点。
 # 72: 横向 swipe_direction 统一为手指物理方向（右滑=左→右）；Android
 #     scrollGesture 横向取反，纵向保持不变。存量安卓横向用例需把方向词翻转。
-SCRIPT_FORMAT_VERSION = 72
+# 73: App+H5 混合上下文支持：保留 action 的 context_type/webview_url_hint/frame_selector，
+#     独立脚本支持在 NATIVE_APP 与 WEBVIEW_* 之间按需切换，并在 WebView 内执行 DOM 动作；
+#     同时放开元数据白名单兼容 web 平台脚本记录。
+SCRIPT_FORMAT_VERSION = 73
 SUPPORTED_SCRIPT_LANGUAGES = SUPPORTED_APP_LANGUAGES
 DEFAULT_SCRIPT_LANGUAGE = DEFAULT_TARGET_LANGUAGE
 
@@ -196,7 +199,7 @@ def is_executable_script_metadata(metadata: Optional[Dict[str, Any]]) -> bool:
         and int(metadata.get("format_version") or 0) > 0
         and metadata.get("framework") == "pytest"
         and metadata.get("locator_only") is True
-        and str(metadata.get("platform") or "").lower() in {"android", "ios"}
+        and str(metadata.get("platform") or "").lower() in {"android", "ios", "web"}
         and normalize_script_language(metadata.get("language")) in SUPPORTED_SCRIPT_LANGUAGES
     )
 
@@ -1534,7 +1537,12 @@ class AppiumScriptService:
 
     @classmethod
     def _normalize_locator(
-        cls, locator: Any, context: str, semantic_context: str = ""
+        cls,
+        locator: Any,
+        context: str,
+        semantic_context: str = "",
+        *,
+        is_webview: bool = False,
     ) -> Dict[str, str]:
         if not isinstance(locator, dict):
             raise ScriptGenerationError(f"{context} 缺少元素定位器")
@@ -1549,6 +1557,8 @@ class AppiumScriptService:
             )
         except ValueError as exc:
             raise ScriptGenerationError(str(exc)) from exc
+        if is_webview:
+            return normalized
         return cls._native_locator_from_xpath(normalized)
 
     @staticmethod
@@ -1632,11 +1642,19 @@ class AppiumScriptService:
             raise ScriptGenerationError("轨迹中存在无效动作")
         kind = str(action.get("action") or "").lower().strip()
         context = f"{record.get('phase') or 'main'} 步骤 {record.get('step_order')} 的 {kind or '未知'} 动作"
+        context_type = str(
+            action.get("context_type") or record.get("context_type") or "native"
+        ).lower().strip()
+        is_webview = context_type == "webview"
         element_actions = {"tap", "click", "input", "type", "long_press", "swipe", "scroll"}
+        if is_webview:
+            element_actions = element_actions | {"select"}
         independent_actions = {
             "wait", "open_url", "deeplink", "scheme", "restart_app",
             "uninstall_app", "clear_app_data", "grant_permissions", "reset_app",
         }
+        if is_webview:
+            independent_actions = independent_actions | {"press_key", "switch_frame"}
         if kind not in element_actions | independent_actions:
             raise ScriptGenerationError(f"{context} 不受独立脚本支持")
         if action.get("coordinate") is not None or str(
@@ -1645,17 +1663,33 @@ class AppiumScriptService:
             raise ScriptGenerationError(f"{context} 使用了坐标，不能生成纯元素定位脚本")
 
         normalized = {"action": kind}
+        if is_webview:
+            normalized["context_type"] = "webview"
+            if action.get("webview_url_hint"):
+                normalized["webview_url_hint"] = str(action["webview_url_hint"])
+            if action.get("frame_selector"):
+                normalized["frame_selector"] = str(action["frame_selector"])
         if kind in element_actions:
             semantic_context = (
                 f"{record.get('step_action') or record.get('description') or ''} "
                 f"{record.get('expected_result') or ''}"
             )
             normalized["locator"] = cls._normalize_locator(
-                action.get("locator"), context, semantic_context
+                action.get("locator"), context, semantic_context, is_webview=is_webview
             )
             normalized["optional"] = bool(action.get("is_closing_popup"))
             if action.get("require_unique_target"):
                 normalized["require_unique_target"] = True
+        if kind == "select":
+            select_val = str(action.get("select_value") or action.get("text") or "").strip()
+            if not select_val:
+                raise ScriptGenerationError(f"{context} 缺少 select_value")
+            normalized["select_value"] = select_val
+        if kind == "press_key":
+            key_val = str(action.get("key") or action.get("text") or "").strip()
+            if not key_val:
+                raise ScriptGenerationError(f"{context} 缺少 key")
+            normalized["key"] = key_val
         if kind in {"input", "type"}:
             normalized["text"] = str(action.get("text") or "")
             if not normalized["text"]:
@@ -4862,9 +4896,122 @@ def executed_has_non_repeatable_action(actions):
     )
 
 
+_CURRENT_SCRIPT_CONTEXT = "native"
+
+
+def _ensure_script_context(driver, target_context, url_hint=None):
+    global _CURRENT_SCRIPT_CONTEXT
+    desired = str(target_context or "native").lower()
+    if desired == _CURRENT_SCRIPT_CONTEXT:
+        return
+    if desired == "native":
+        try:
+            driver.switch_to.default_content()
+        except Exception:
+            pass
+        driver.switch_to.context("NATIVE_APP")
+        _CURRENT_SCRIPT_CONTEXT = "native"
+        return
+    deadline = time.time() + 10.0
+    selected = None
+    pkg = str(RUNTIME.get("app_package") or RUNTIME.get("bundle_id") or "").split("/")[0].lower()
+    while time.time() < deadline:
+        webviews = [c for c in (driver.contexts or []) if str(c).upper().startswith("WEBVIEW")]
+        if webviews:
+            matched = [c for c in webviews if pkg and pkg in str(c).lower()]
+            selected = matched[-1] if matched else webviews[-1]
+            break
+        time.sleep(0.5)
+    if not selected:
+        raise RuntimeError("未找到可切换的 WEBVIEW 上下文")
+    driver.switch_to.context(selected)
+    if url_hint:
+        for handle in list(driver.window_handles or []):
+            driver.switch_to.window(handle)
+            try:
+                cur_url = str(driver.execute_script("return window.location.href || '';") or "")
+                if str(url_hint).lower() in cur_url.lower():
+                    break
+            except Exception:
+                continue
+    _CURRENT_SCRIPT_CONTEXT = "webview"
+
+
+def _execute_webview_script_action(driver, action):
+    from selenium.webdriver.support.ui import Select
+    kind = str(action.get("action") or "").lower()
+    if kind == "wait":
+        time.sleep(max(int(action.get("duration_ms") or 1000), 0) / 1000.0)
+        return False
+    frame_sel = action.get("frame_selector")
+    driver.switch_to.default_content()
+    try:
+        if frame_sel:
+            for seg in [s.strip() for s in str(frame_sel).split(">>") if s.strip()]:
+                driver.switch_to.frame(driver.find_element(AppiumBy.CSS_SELECTOR, seg))
+        if kind == "switch_frame":
+            return False
+        if kind == "press_key":
+            key_name = str(action.get("key") or "").strip()
+            driver.switch_to.active_element.send_keys(getattr(Keys, key_name.upper(), key_name))
+            return False
+        locator = action.get("locator") or {}
+        by = by_of(locator["strategy"])
+        val = locator["value"]
+        target = WebDriverWait(driver, WAIT_SECONDS).until(
+            lambda d: next((e for e in d.find_elements(by, val) if e.is_displayed()), False)
+        )
+        if kind in ("tap", "click"):
+            try:
+                driver.execute_script("arguments[0].scrollIntoView({block:'center'});", target)
+            except Exception:
+                pass
+            try:
+                target.click()
+            except Exception:
+                driver.execute_script("arguments[0].click();", target)
+            return False
+        if kind in ("input", "type"):
+            text = str(action.get("text") or "")
+            target.click()
+            try:
+                target.clear()
+            except Exception:
+                pass
+            target.send_keys(text)
+            return False
+        if kind == "select":
+            sel = Select(target)
+            sv = str(action.get("select_value") or "")
+            try:
+                sel.select_by_visible_text(sv)
+            except Exception:
+                sel.select_by_value(sv)
+            return False
+        if kind in ("scroll", "swipe"):
+            dx, dy = {"down": (0, 420), "up": (0, -420), "right": (300, 0), "left": (-300, 0)}.get(
+                str(action.get("swipe_direction") or "down").lower(), (0, 420)
+            )
+            driver.execute_script("window.scrollBy(arguments[0], arguments[1]);", dx, dy)
+            return False
+        raise RuntimeError(f"WebView 不支持的脚本动作: {kind}")
+    finally:
+        if frame_sel:
+            try:
+                driver.switch_to.default_content()
+            except Exception:
+                pass
+
+
 def execute(driver, action):
     kind = str(action.get("action", "")).lower()
     locator = action.get("locator")
+    target_ctx = str(action.get("context_type") or "native").lower()
+    if target_ctx == "webview":
+        _ensure_script_context(driver, "webview", url_hint=action.get("webview_url_hint"))
+        return _execute_webview_script_action(driver, action)
+    if _CURRENT_SCRIPT_CONTEXT != "native":
+        _ensure_script_context(driver, "native")
     transition_verified = False
     try:
         action_wait = min(WAIT_SECONDS, 3.0) if action.get("optional") else WAIT_SECONDS

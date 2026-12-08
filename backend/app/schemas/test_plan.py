@@ -44,6 +44,7 @@ class TestPlanCreate(TestPlanBase):
     case_ids: Optional[List[int]] = None
     android_version_id: Optional[int] = None
     ios_version_id: Optional[int] = None
+    web_version_id: Optional[int] = None
     schedule_enabled: bool = False
     feishu_webhook: Optional[str] = None
 
@@ -57,6 +58,7 @@ class TestPlanUpdate(BaseModel):
     case_ids: Optional[List[int]] = None
     android_version_id: Optional[int] = None
     ios_version_id: Optional[int] = None
+    web_version_id: Optional[int] = None
     retry_count: Optional[int] = Field(None, ge=0, le=3)
     timeout_minutes: Optional[int] = Field(None, ge=600)
     schedule_cron: Optional[str] = None
@@ -75,8 +77,10 @@ class TestPlanResponse(TestPlanBase):
     filter_criteria: Optional[Dict[str, Any]] = None
     android_version_id: Optional[int] = None
     ios_version_id: Optional[int] = None
+    web_version_id: Optional[int] = None
     android_version_name: Optional[str] = None
     ios_version_name: Optional[str] = None
+    web_version_name: Optional[str] = None
     schedule_enabled: bool = False
     feishu_webhook: Optional[str] = None
     created_by: Optional[str] = None
@@ -97,6 +101,7 @@ class TestPlanDetailResponse(TestPlanResponse):
     case_ids: List[int] = []
     android_version_id: Optional[int] = None
     ios_version_id: Optional[int] = None
+    web_version_id: Optional[int] = None
 
 
 class TestPlanExecutionResponse(BaseModel):
@@ -131,10 +136,11 @@ class TestPlanExecuteRequest(BaseModel):
     group_ids: List[int] = Field(default_factory=list, description="按分组选择设备")
     tag_ids: List[int] = Field(default_factory=list, description="按标签选择设备")
     select_all: bool = Field(default=False, description="选择所有在线设备")
-    platform_filter: Optional[str] = Field(default=None, description="平台过滤: ios / android")
-    # 执行时动态选择的APP版本（None 时回退到计划配置）
+    platform_filter: Optional[str] = Field(default=None, description="平台过滤: ios / android / web")
+    # 执行时动态选择的APP/站点版本（None 时回退到计划配置）
     android_version_id: Optional[int] = Field(default=None, description="Android版本ID（覆盖计划配置）")
     ios_version_id: Optional[int] = Field(default=None, description="iOS版本ID（覆盖计划配置）")
+    web_version_id: Optional[int] = Field(default=None, description="Web站点环境版本ID（覆盖计划配置）")
 
     @field_validator("app_language", mode="before")
     @classmethod

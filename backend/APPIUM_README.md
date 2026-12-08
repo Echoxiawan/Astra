@@ -30,6 +30,16 @@ cd /path/to/Astra
 
 Appium listens on `0.0.0.0:4723`. Logs are under `backend/logs/`, PIDs under `backend/pids/`, and settings such as `ANDROID_HOME` come from `backend/.env`.
 
+### Android App+H5 Hybrid WebView
+
+To support automatic Chromedriver matching when switching into Android `WEBVIEW_*` contexts, set the following in `backend/.env` before starting Appium:
+
+```dotenv
+ANDROID_CHROMEDRIVER_AUTODOWNLOAD=true
+```
+
+When enabled, `runtime/appium.sh` launches Appium with `--allow-insecure chromedriver_autodownload`. Keep Appium strictly on a trusted network when enabling `--allow-insecure` flags.
+
 ## Requirements
 
 - Node.js and npm on macOS or Linux.

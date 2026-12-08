@@ -190,6 +190,29 @@
               </el-table-column>
             </el-table>
           </el-tab-pane>
+
+          <el-tab-pane :label="$t('app.webVersion')" name="web">
+            <el-table :data="webVersions" style="width: 100%" class="inner-table">
+              <el-table-column prop="version_name" :label="$t('app.versionName')" width="140">
+                <template slot-scope="scope">
+                  <span style="font-weight: 500">{{ scope.row.version_name }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column prop="bundle_id" :label="$t('app.webEntryUrl')" show-overflow-tooltip min-width="260">
+                <template slot-scope="scope">
+                  <code class="tech-code">{{ scope.row.bundle_id }}</code>
+                </template>
+              </el-table-column>
+              <el-table-column :label="$t('common.actions')" width="140" align="center" fixed="right">
+                <template slot-scope="scope">
+                  <div class="action-buttons" style="display: flex; justify-content: center; gap: 8px;">
+                    <el-button type="text" size="small" @click="showAddVersionDialog(scope.row)">{{ $t('common.edit') }}</el-button>
+                    <el-button type="text" size="small" class="danger" @click="deleteVersion(scope.row)">{{ $t('common.delete') }}</el-button>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+          </el-tab-pane>
           
           <!-- 前置条件配置 Tab -->
           <el-tab-pane :label="$t('app.preconditionConfig')" name="precondition">
@@ -288,18 +311,22 @@
           <el-radio-group v-model="versionForm.platform" :disabled="!!editingVersionId">
              <el-radio label="android">{{ $t('device.android') }}</el-radio>
              <el-radio label="ios">{{ $t('device.ios') }}</el-radio>
+             <el-radio label="web">{{ $t('device.web') }}</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item :label="$t('app.versionName')" prop="version_name">
           <el-input v-model="versionForm.version_name" :placeholder="$t('app.versionNamePlaceholder')" />
         </el-form-item>
-        <el-form-item :label="$t('app.versionCode')" prop="version_code">
+        <el-form-item :label="$t('app.versionCode')" prop="version_code" v-if="versionForm.platform !== 'web'">
           <el-input v-model="versionForm.version_code" :placeholder="$t('app.versionCodePlaceholder')" />
         </el-form-item>
-        <el-form-item :label="$t('app.bundleId')" prop="bundle_id">
-          <el-input v-model="versionForm.bundle_id" :placeholder="$t('app.bundleIdPlaceholder')" />
+        <el-form-item :label="versionForm.platform === 'web' ? $t('app.webEntryUrl') : $t('app.bundleId')" prop="bundle_id">
+          <el-input
+            v-model="versionForm.bundle_id"
+            :placeholder="versionForm.platform === 'web' ? $t('app.webEntryUrlPlaceholder') : $t('app.bundleIdPlaceholder')"
+          />
         </el-form-item>
-        <el-form-item :label="$t('app.installPackage')">
+        <el-form-item :label="$t('app.installPackage')" v-if="versionForm.platform !== 'web'">
           <div class="upload-container">
             <el-upload
               action=""
@@ -403,6 +430,9 @@ export default {
     },
     iosVersions() {
       return this.versions.filter(v => v.platform === 'ios')
+    },
+    webVersions() {
+      return this.versions.filter(v => v.platform === 'web')
     }
   },
   created() {

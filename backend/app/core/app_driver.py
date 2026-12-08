@@ -14,6 +14,8 @@ from selenium.common.exceptions import (
 import time
 import re
 import contextlib
+import xml.etree.ElementTree as ET
+from app.core.web.dom_snapshot import APPIUM_DOM_SNAPSHOT_JS, is_web_snapshot_xml
 from app.utils.ios_wda_capabilities import (
     ios_device_agent_url,
     ios_wda_capabilities,
@@ -93,6 +95,11 @@ def _xcodebuild_lock(appium_url: str, timeout: int = 420):
 class AppDriver:
     # 原生上下文名称
     NATIVE_CONTEXT = "NATIVE_APP"
+    # 类级默认上下文状态，兼容单测通过 AppDriver.__new__(AppDriver) 绕过 __init__ 的场景
+    current_context_type: str = "native"
+    current_webview_name: Optional[str] = None
+    current_webview_url: Optional[str] = None
+    current_frame_selector: Optional[str] = None
     
     def __init__(self, device: Dict[str, Any], app_info: Dict[str, Any], device_logger=None):
         self.device = device
@@ -102,6 +109,11 @@ class AppDriver:
         # 优先使用调用方传入的 device logger（带 [设备名] 前缀），否则退回模块级 logger
         self.logger = device_logger if device_logger is not None else logger
         self._last_android_overlay_check = 0.0
+        # App+H5 混合上下文状态（默认保持 NATIVE_APP，按需惰性切换，避免高频 contexts 探测开销）
+        self.current_context_type: str = "native"
+        self.current_webview_name: Optional[str] = None
+        self.current_webview_url: Optional[str] = None
+        self.current_frame_selector: Optional[str] = None
     
     # Android UIAutomator2 签名冲突关键词
     _SIGNATURE_CONFLICT_KEYWORDS = (
@@ -225,6 +237,21 @@ class AppDriver:
         options.set_capability("appium:settings[enableMultiWindows]", True)
         # 减少系统动画导致的页面稳定等待和截图波动。
         options.set_capability("appium:disableWindowAnimation", True)
+        # App+H5 Hybrid WebView 稳定性配置：保证截图始终是整机真实视觉截图并隔离旧 ChromeDriver 会话
+        options.set_capability("appium:ensureWebviewsHavePages", True)
+        options.set_capability("appium:nativeWebScreenshot", True)
+        options.set_capability("appium:recreateChromeDriverSessions", True)
+        if getattr(settings, "ANDROID_CHROMEDRIVER_AUTODOWNLOAD", False):
+            options.set_capability("appium:chromedriverAutodownload", True)
+        if getattr(settings, "ANDROID_CHROMEDRIVER_DIR", ""):
+            options.set_capability(
+                "appium:chromedriverExecutableDir", settings.ANDROID_CHROMEDRIVER_DIR
+            )
+        if getattr(settings, "ANDROID_CHROMEDRIVER_MAPPING_FILE", ""):
+            options.set_capability(
+                "appium:chromedriverChromeMappingFile",
+                settings.ANDROID_CHROMEDRIVER_MAPPING_FILE,
+            )
 
     def _ios_wda_local_port(self) -> int:
         """按设备稳定分配 WDA 本地端口，避免多台 iOS 并发抢 8100。"""
@@ -599,6 +626,12 @@ class AppDriver:
             if self.app_info.get("install_path"):
                 options.app = self.app_info["install_path"]
             options.no_reset = True
+            options.set_capability("appium:autoWebview", False)
+            options.set_capability("appium:includeSafariInWebviews", True)
+            options.set_capability(
+                "appium:webviewConnectTimeout",
+                int(getattr(settings, "IOS_WEBVIEW_CONNECT_TIMEOUT", 10000) or 10000),
+            )
             self._apply_ios_wda_caps(options, use_prebuilt_wda=self._should_use_prebuilt_wda())
         else:
             options = UiAutomator2Options()
@@ -1067,8 +1100,186 @@ class AppDriver:
             self.logger.error(f"UIAutomator2 会话重建失败: {recover_error}")
             return False
     
+    # ========== App+H5 混合上下文管理（惰性切换） ==========
+
+    _WEBVIEW_NATIVE_MARKERS = (
+        "android.webkit.webview",
+        "com.tencent.smtt.webkit.webview",
+        "xcuielementtypewebview",
+    )
+
+    @classmethod
+    def has_visible_webview_in_native_xml(cls, page_source: str) -> bool:
+        """在内存中快速检测 Native XML 是否包含可见的 WebView 容器，零 Appium 网络开销。"""
+        if not page_source or is_web_snapshot_xml(page_source):
+            return False
+        lowered = page_source.lower()
+        if not any(marker in lowered for marker in cls._WEBVIEW_NATIVE_MARKERS):
+            return False
+        try:
+            root = ET.fromstring(page_source)
+        except Exception:
+            try:
+                root = ET.fromstring(page_source.encode("utf-8"))
+            except Exception:
+                return True
+        for el in root.iter():
+            tag = str(el.tag or "").lower()
+            cls_name = str(el.attrib.get("class") or el.attrib.get("type") or "").lower()
+            if any(m in tag or m in cls_name for m in cls._WEBVIEW_NATIVE_MARKERS):
+                visible = str(
+                    el.attrib.get("visible")
+                    or el.attrib.get("displayed")
+                    or el.attrib.get("visible-to-user")
+                    or "true"
+                ).lower()
+                if visible not in {"false", "0"}:
+                    return True
+        return False
+
+    def switch_to_native(self) -> None:
+        """安全切回 NATIVE_APP 上下文并重置 iframe 指针。"""
+        if not self.driver:
+            self.current_context_type = "native"
+            self.current_webview_name = None
+            self.current_webview_url = None
+            self.current_frame_selector = None
+            return
+        try:
+            if self.current_context_type != "native":
+                try:
+                    self.driver.switch_to.default_content()
+                except Exception:
+                    pass
+                self.driver.switch_to.context(self.NATIVE_CONTEXT)
+                self.logger.info("🔄 已切回原生上下文: NATIVE_APP")
+        except Exception as exc:
+            self.logger.warning(f"切回 NATIVE_APP 上下文异常（已重置本地状态）: {exc}")
+        finally:
+            self.current_context_type = "native"
+            self.current_webview_name = None
+            self.current_webview_url = None
+            self.current_frame_selector = None
+
+    def switch_to_webview(
+        self,
+        url_hint: Optional[str] = None,
+        timeout: float = 8.0,
+    ) -> Optional[Dict[str, Any]]:
+        """按需探测并切换到活跃的 WEBVIEW 上下文；失败时安全回退 NATIVE_APP 并返回 None。"""
+        if not self.driver:
+            raise RuntimeError("Driver session not started")
+
+        bundle_id = str(self.app_info.get("bundle_id") or "").split("/")[0].strip().lower()
+        deadline = time.monotonic() + max(timeout, 1.0)
+        selected_ctx: Optional[str] = None
+
+        while time.monotonic() < deadline:
+            try:
+                contexts = list(self.driver.contexts or [])
+            except Exception as exc:
+                self.logger.warning(f"探测 WebView 上下文失败: {exc}")
+                return None
+
+            webviews = [
+                ctx for ctx in contexts
+                if str(ctx).upper().startswith("WEBVIEW")
+            ]
+            if webviews:
+                if bundle_id:
+                    matched = [ctx for ctx in webviews if bundle_id in str(ctx).lower()]
+                    selected_ctx = matched[-1] if matched else webviews[-1]
+                else:
+                    selected_ctx = webviews[-1]
+                break
+            time.sleep(0.5)
+
+        if not selected_ctx:
+            self.logger.info("未发现可用 WEBVIEW 上下文，保持 NATIVE_APP")
+            return None
+
+        try:
+            self.driver.switch_to.context(selected_ctx)
+            active_url = ""
+            active_title = ""
+            # 多 WebView 窗口场景下，优先定位可见且匹配 url_hint 的 handle
+            try:
+                handles = list(self.driver.window_handles or [])
+                best_handle = None
+                fallback_handle = None
+                for handle in handles:
+                    self.driver.switch_to.window(handle)
+                    try:
+                        state = self.driver.execute_script(
+                            "return {url: window.location.href || '', title: document.title || '', visible: document.visibilityState || 'visible'};"
+                        ) or {}
+                    except Exception:
+                        state = {}
+                    url = str(state.get("url") or "")
+                    title = str(state.get("title") or "")
+                    vis = str(state.get("visible") or "visible").lower()
+                    if url_hint and url_hint.lower() in url.lower():
+                        best_handle = (handle, url, title)
+                        break
+                    if vis == "visible" and url and url != "about:blank":
+                        best_handle = (handle, url, title)
+                    if fallback_handle is None and url != "about:blank":
+                        fallback_handle = (handle, url, title)
+                chosen = best_handle or fallback_handle
+                if chosen:
+                    self.driver.switch_to.window(chosen[0])
+                    active_url, active_title = chosen[1], chosen[2]
+            except Exception as handle_err:
+                self.logger.debug(f"遍历 WebView window_handles 异常，沿用默认窗口: {handle_err}")
+
+            self.current_context_type = "webview"
+            self.current_webview_name = selected_ctx
+            self.current_webview_url = active_url
+            self.current_frame_selector = None
+            self.logger.info(
+                f"🌐 已切入 WebView 上下文: {selected_ctx} (url={active_url or 'unknown'})"
+            )
+            return {
+                "context_name": selected_ctx,
+                "url": active_url,
+                "title": active_title,
+            }
+        except Exception as exc:
+            self.logger.warning(f"切换 WebView 上下文 {selected_ctx} 失败，回退 NATIVE_APP: {exc}")
+            self.switch_to_native()
+            return None
+
+    def switch_to_frame(self, frame_selector: Optional[str]) -> None:
+        """在 WebView 上下文中切入同源 iframe；传入空值时还原顶层文档。"""
+        if not self.driver or self.current_context_type != "webview":
+            return
+        self.driver.switch_to.default_content()
+        self.current_frame_selector = None
+        if not frame_selector:
+            return
+        chain = [seg.strip() for seg in str(frame_selector).split(">>") if seg.strip()]
+        for selector in chain:
+            frame_el = self.driver.find_element(AppiumBy.CSS_SELECTOR, selector)
+            self.driver.switch_to.frame(frame_el)
+        self.current_frame_selector = frame_selector
+
+    def get_webview_dom_snapshot(self) -> str:
+        """在当前 WebView 中采集精简规范 XML 快照；若 WebView 已关闭则自动回退 NATIVE_APP。"""
+        if not self.driver:
+            raise RuntimeError("Driver session not started")
+        try:
+            self.driver.switch_to.default_content()
+            snapshot = self.driver.execute_script(APPIUM_DOM_SNAPSHOT_JS, {})
+            if isinstance(snapshot, str) and snapshot.lstrip().startswith("<web_page"):
+                return snapshot
+            raise RuntimeError("WebView DOM 快照返回为空或格式异常")
+        except Exception as exc:
+            self.logger.warning(f"WebView DOM 快照采集失败，自动切回 NATIVE_APP: {exc}")
+            self.switch_to_native()
+            return self.get_page_source()
+
     def get_page_source(self, timeout: int = 60, allow_reconnect: bool = True) -> str:
-        """获取页面源码（原生 APP，含 Python 层超时，防止 UIA2Proxy 240s 阻塞）。
+        """获取页面源码（原生 APP 返回 XML；WebView 上下文返回精简 DOM XML）。
 
         Android 14+ 兼容性说明：
           UiAutomator2 旧版在捕获 Toast 时会通过反射设置 AccessibilityNodeInfo.mSealed，
@@ -1079,6 +1290,8 @@ class AppDriver:
         """
         if not self.driver:
             raise RuntimeError("Driver session not started")
+        if getattr(self, "current_context_type", "native") == "webview":
+            return self.get_webview_dom_snapshot()
         import concurrent.futures
 
         # mSealed 是 Android 14+ UIA2 的已知瞬态错误，自动重试
@@ -2211,7 +2424,12 @@ class AppDriver:
         和取消按钮）。两者都会让应用自身的输入框从 XML 里消失，不清理就把 AI
         逼到容器定位器上，输入结果也无法校验。
         """
-        if not self.driver or self.device.get("platform", "android").lower() != "android":
+        if (
+            not self.driver
+            or self.device.get("platform", "android").lower() != "android"
+            or getattr(self, "current_context_type", "native") == "webview"
+            or is_web_snapshot_xml(page_source)
+        ):
             return page_source
         current_source = page_source or self.get_page_source()
         # 权限页和自动填充浮层都可能在应用启动后异步出现；先处理权限页，

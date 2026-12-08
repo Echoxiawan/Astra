@@ -343,11 +343,11 @@ def test_plan_script_options_explain_empty_language_intersection():
     options = ScriptExecutionService.build_plan_script_options(cases)
 
     assert options["case_count"] == 2
-    assert options["platform_languages"] == {"android": [], "ios": []}
+    assert options["platform_languages"] == {"android": [], "ios": [], "web": []}
     assert options["cases"][1] == {
         "case_id": 2,
         "case_title": "下单",
-        "platform_languages": {"android": [], "ios": []},
+        "platform_languages": {"android": [], "ios": [], "web": []},
     }
 
 

@@ -20,6 +20,8 @@ class OSSService:
             settings.OSS_BUCKET_NAME
         )
         
+        self.local_mode = False
+        self.local_root = Path(getattr(settings, "LOCAL_STORAGE_DIR", "/app/uploads"))
         if self.enabled:
             # SDK V2 使用 Region-based 初始化
             cfg = oss_sdk.config.load_default()
@@ -55,8 +57,16 @@ class OSSService:
         else:
             self.client = None
             self.bucket_name = ""
-            self.base_path = ""
+            self.base_path = settings.OSS_BASE_PATH.strip('/') if getattr(settings, "LOCAL_STORAGE_FALLBACK", False) else ""
             self.cdn_domain = ""
+            if getattr(settings, "LOCAL_STORAGE_FALLBACK", False):
+                self.local_mode = True
+                self.enabled = True
+                self.local_root.mkdir(parents=True, exist_ok=True)
+
+    def _local_path(self, object_key: str) -> Path:
+        clean_key = str(object_key or "").lstrip("/").replace("..", "")
+        return self.local_root / clean_key
     
     def is_enabled(self) -> bool:
         return self.enabled
@@ -155,6 +165,15 @@ class OSSService:
         import logging
         logger = logging.getLogger(__name__)
 
+        if self.local_mode:
+            target = self._local_path(object_key)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            data_bytes = file_data if isinstance(file_data, (bytes, bytearray)) else file_data.read()
+            target.write_bytes(data_bytes)
+            url = self.get_file_url(object_key)
+            logger.info(f"✓ 本地存储写入成功: {object_key}")
+            return url
+
         request = oss_sdk.PutObjectRequest(
             bucket=self.bucket_name,
             key=object_key,
@@ -227,7 +246,12 @@ class OSSService:
         """获取文件访问URL（优先使用CDN域名）"""
         if not object_key:
             return ""
-        
+
+        if self.local_mode:
+            base = str(settings.BASE_URL or "").rstrip("/")
+            clean_key = object_key.lstrip("/")
+            return f"{base}/uploads/{clean_key}" if base else f"/uploads/{clean_key}"
+
         if self.cdn_domain:
             # 确保CDN域名有协议前缀
             cdn = self.cdn_domain.rstrip('/')
@@ -244,7 +268,8 @@ class OSSService:
         """检查文件是否存在"""
         if not self.enabled:
             return False
-        
+        if self.local_mode:
+            return self._local_path(object_key).is_file()
         try:
             request = oss_sdk.HeadObjectRequest(
                 bucket=self.bucket_name,
@@ -259,7 +284,9 @@ class OSSService:
         """获取文件内容"""
         if not self.enabled:
             return None
-        
+        if self.local_mode:
+            target = self._local_path(object_key)
+            return target.read_bytes() if target.is_file() else None
         try:
             request = oss_sdk.GetObjectRequest(
                 bucket=self.bucket_name,
@@ -280,7 +307,12 @@ class OSSService:
         """删除OSS文件"""
         if not self.enabled:
             return False
-        
+        if self.local_mode:
+            target = self._local_path(object_key)
+            if target.is_file():
+                target.unlink()
+                return True
+            return False
         try:
             request = oss_sdk.DeleteObjectRequest(
                 bucket=self.bucket_name,
@@ -456,7 +488,8 @@ class OSSService:
         """
         if not self.enabled:
             return None
-        
+        if self.local_mode:
+            return self.get_file_url(object_key)
         try:
             request = oss_sdk.GetObjectRequest(
                 bucket=self.bucket_name,
@@ -482,7 +515,8 @@ class OSSService:
         """从URL中提取对象键"""
         if not url:
             return None
-        
+        if self.local_mode and "/uploads/" in url:
+            return url.split("/uploads/", 1)[1].lstrip("/")
         if self.cdn_domain and url.startswith(self.cdn_domain):
             return url[len(self.cdn_domain):].lstrip('/')
         

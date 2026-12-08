@@ -11,10 +11,11 @@ class ExecutionRequestBase(BaseModel):
     group_ids: List[int] = []
     tag_ids: List[int] = []
     select_all: bool = False
-    platform_filter: Optional[str] = None  # ios / android
-    # APP版本选择（可选）
+    platform_filter: Optional[str] = None  # ios / android / web
+    # APP/站点版本选择（可选）
     android_version_id: Optional[int] = None
     ios_version_id: Optional[int] = None
+    web_version_id: Optional[int] = None
     # APP语言设置（可选）: "english" | "arabic"
     app_language: str = "english"
     # APP默认语言（安装后默认语言）: "chinese" | "english" | "arabic"
@@ -185,6 +186,8 @@ class ExecutionResponse(BaseModel):
     android_bundle_id: Optional[str] = None
     ios_version_name: Optional[str] = None
     ios_bundle_id: Optional[str] = None
+    web_version_name: Optional[str] = None
+    web_bundle_id: Optional[str] = None
     app_language: Optional[str] = None
     app_default_language: Optional[str] = None
     # 当前测试用例按平台保存的最新可下载 Appium 脚本元数据

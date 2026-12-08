@@ -259,15 +259,27 @@ async def create_app_version(
     app = db.query(App).filter(App.id == app_id).first()
     if not app:
         raise HTTPException(status_code=404, detail="App not found")
-    
+
+    platform_normalized = str(platform or "").strip().lower()
+    if platform_normalized not in {"android", "ios", "web"}:
+        raise HTTPException(status_code=400, detail="平台必须是 android、ios 或 web")
+    if platform_normalized == "web":
+        if not str(bundle_id or "").strip().startswith(("http://", "https://")):
+            raise HTTPException(
+                status_code=400,
+                detail="Web 平台的入口地址（bundle_id）必须以 http:// 或 https:// 开头",
+            )
+        if file and file.filename:
+            raise HTTPException(status_code=400, detail="Web 平台不需要上传安装包")
+
     # 创建版本记录
     version = AppVersion(
         app_id=app_id,
-        platform=platform,
+        platform=platform_normalized,
         version_name=version_name,
-        bundle_id=bundle_id,
+        bundle_id=bundle_id.strip(),
         version_code=version_code,
-        install_url=install_url
+        install_url=(None if platform_normalized == "web" else install_url),
     )
     db.add(version)
     db.flush()  # 获取 ID
@@ -379,8 +391,10 @@ def delete_app_version(
     # 清理关联数据: 将依赖此版本的执行记录和测试计划的版本字段置空
     db.query(Execution).filter(Execution.android_version_id == version.id).update({"android_version_id": None})
     db.query(Execution).filter(Execution.ios_version_id == version.id).update({"ios_version_id": None})
+    db.query(Execution).filter(Execution.web_version_id == version.id).update({"web_version_id": None})
     db.query(TestPlan).filter(TestPlan.android_version_id == version.id).update({"android_version_id": None})
     db.query(TestPlan).filter(TestPlan.ios_version_id == version.id).update({"ios_version_id": None})
+    db.query(TestPlan).filter(TestPlan.web_version_id == version.id).update({"web_version_id": None})
 
     # 删除OSS上的安装包
     if version.install_url:
@@ -414,8 +428,10 @@ def delete_app_version_without_app_id(
     # 清理关联数据: 将依赖此版本的执行记录和测试计划的版本字段置空
     db.query(Execution).filter(Execution.android_version_id == version.id).update({"android_version_id": None})
     db.query(Execution).filter(Execution.ios_version_id == version.id).update({"ios_version_id": None})
+    db.query(Execution).filter(Execution.web_version_id == version.id).update({"web_version_id": None})
     db.query(TestPlan).filter(TestPlan.android_version_id == version.id).update({"android_version_id": None})
     db.query(TestPlan).filter(TestPlan.ios_version_id == version.id).update({"ios_version_id": None})
+    db.query(TestPlan).filter(TestPlan.web_version_id == version.id).update({"web_version_id": None})
 
     # 删除OSS上的安装包
     if version.install_url:

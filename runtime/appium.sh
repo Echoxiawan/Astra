@@ -217,6 +217,11 @@ supervise_appium() {
         echo "ANDROID_HOME=${ANDROID_HOME:-未设置}"
     } >> "$SUPERVISOR_LOG_FILE"
 
+    local extra_args=()
+    if [[ "${ANDROID_CHROMEDRIVER_AUTODOWNLOAD:-false}" == "true" ]]; then
+        extra_args+=(--allow-insecure chromedriver_autodownload)
+    fi
+
     appium \
         --address "$APPIUM_HOST" \
         --port "$APPIUM_PORT" \
@@ -226,6 +231,7 @@ supervise_appium() {
         --local-timezone \
         --log-no-colors \
         --long-stacktrace \
+        "${extra_args[@]}" \
         >> "$PROCESS_LOG_FILE" 2>&1 &
     child_pid=$!
     echo "$child_pid" > "$PID_FILE"

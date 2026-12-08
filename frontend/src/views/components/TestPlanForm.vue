@@ -19,17 +19,24 @@
             </el-select>
           </el-form-item>
           <el-row :gutter="20">
-            <el-col :span="12">
+            <el-col :span="8">
               <el-form-item :label="$t('execution.androidVersion')">
                 <el-select v-model="form.android_version_id" :placeholder="$t('testPlan.selectVersion')" clearable style="width: 100%">
                   <el-option v-for="v in androidVersions" :key="v.id" :label="`${v.version_name} (${v.bundle_id})`" :value="v.id" />
                 </el-select>
               </el-form-item>
             </el-col>
-            <el-col :span="12">
+            <el-col :span="8">
               <el-form-item :label="$t('execution.iosVersion')">
                 <el-select v-model="form.ios_version_id" :placeholder="$t('testPlan.selectVersion')" clearable style="width: 100%">
                   <el-option v-for="v in iosVersions" :key="v.id" :label="`${v.version_name} (${v.bundle_id})`" :value="v.id" />
+                </el-select>
+              </el-form-item>
+            </el-col>
+            <el-col :span="8">
+              <el-form-item :label="$t('execution.webVersion')">
+                <el-select v-model="form.web_version_id" :placeholder="$t('testPlan.selectVersion')" clearable style="width: 100%">
+                  <el-option v-for="v in webVersions" :key="v.id" :label="`${v.version_name} (${v.bundle_id})`" :value="v.id" />
                 </el-select>
               </el-form-item>
             </el-col>
@@ -228,6 +235,7 @@
               <el-radio :label="null">{{ $t('common.all') }}</el-radio>
               <el-radio label="ios">{{ $t('device.ios') }}</el-radio>
               <el-radio label="android">{{ $t('device.android') }}</el-radio>
+              <el-radio label="web">{{ $t('device.web') }}</el-radio>
             </el-radio-group>
           </el-form-item>
 
@@ -254,7 +262,7 @@
                     :key="device.id"
                     :label="device.id"
                   >
-                    {{ device.name }} ({{ device.platform === 'ios' ? $t('device.ios') : $t('device.android') }})
+                    {{ device.name }} ({{ device.platform === 'ios' ? $t('device.ios') : (device.platform === 'web' ? $t('device.web') : $t('device.android')) }})
                   </el-checkbox>
                 </el-checkbox-group>
               </div>
@@ -357,6 +365,7 @@ export default {
         app_id: null,
         android_version_id: null,
         ios_version_id: null,
+        web_version_id: null,
         description: '',
         timeout_minutes: 1440,
         schedule_cron: '',
@@ -417,6 +426,9 @@ export default {
     iosVersions() {
       return this.appVersions.filter(v => v.platform === 'ios')
     },
+    webVersions() {
+      return this.appVersions.filter(v => v.platform === 'web')
+    },
     groupedDevices() {
       const groups = {}
       for (const device of this.devices) {
@@ -438,13 +450,15 @@ export default {
         return this.$t('testPlan.selectedTags', { count: this.form.tag_ids.length })
       } else if (mode === 'platform') {
         const platform = this.form.platform_filter
+        const pLabel = platform === 'ios' ? this.$t('device.ios') : (platform === 'web' ? this.$t('device.web') : this.$t('device.android'))
         return platform
-          ? this.$t('testPlan.platformSelection', { platform: platform === 'ios' ? this.$t('device.ios') : this.$t('device.android') })
+          ? this.$t('testPlan.platformSelection', { platform: pLabel })
           : this.$t('testPlan.platformSelectionEmpty')
       } else if (mode === 'all') {
         const platform = this.form.platform_filter
+        const pLabel = platform === 'ios' ? this.$t('device.ios') : (platform === 'web' ? this.$t('device.web') : this.$t('device.android'))
         return platform
-          ? this.$t('testPlan.allPlatformDevices', { platform: platform === 'ios' ? this.$t('device.ios') : this.$t('device.android') })
+          ? this.$t('testPlan.allPlatformDevices', { platform: pLabel })
           : this.$t('execution.allDevices')
       }
       return ''
@@ -479,6 +493,7 @@ export default {
             app_id: detail.app_id,
             android_version_id: null,
             ios_version_id: null,
+            web_version_id: null,
             description: detail.description || '',
             timeout_minutes: detail.timeout_minutes,
             schedule_cron: detail.schedule_cron || '',
@@ -496,6 +511,7 @@ export default {
             await this.handleAppChange(detail.app_id, { preserveSuites: true })
             this.form.android_version_id = detail.android_version_id
             this.form.ios_version_id = detail.ios_version_id
+            this.form.web_version_id = detail.web_version_id || null
           }
 
           await this.ensureSuiteNames(this.form.suite_ids)
@@ -509,6 +525,7 @@ export default {
           app_id: null,
           android_version_id: null,
           ios_version_id: null,
+          web_version_id: null,
           description: '',
           timeout_minutes: 1440,
           schedule_cron: '',
@@ -542,6 +559,7 @@ export default {
     async handleAppChange(appId, options = {}) {
       this.form.android_version_id = null
       this.form.ios_version_id = null
+      this.form.web_version_id = null
       this.appVersions = []
       if (!options.preserveSuites) {
         this.form.suite_ids = []

@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 from datetime import datetime
 from enum import Enum
 
@@ -7,6 +7,7 @@ from enum import Enum
 class PlatformEnum(str, Enum):
     ios = "ios"
     android = "android"
+    web = "web"
 
 
 class DeviceStatusEnum(str, Enum):
@@ -79,9 +80,10 @@ class DeviceGroupListResponse(BaseModel):
 class DeviceBase(BaseModel):
     name: str
     platform: PlatformEnum
-    udid: str
-    appium_server_url: str
+    udid: Optional[str] = None
+    appium_server_url: str = ""
     os_version: Optional[str] = None
+    browser_config: Optional[Dict[str, Any]] = None
     group_id: Optional[int] = None
 
 
@@ -95,6 +97,7 @@ class DeviceUpdate(BaseModel):
     udid: Optional[str] = None
     appium_server_url: Optional[str] = None
     os_version: Optional[str] = None
+    browser_config: Optional[Dict[str, Any]] = None
     group_id: Optional[int] = None
     status: Optional[DeviceStatusEnum] = None
     tag_ids: Optional[List[int]] = None

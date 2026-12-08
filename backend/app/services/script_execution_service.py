@@ -134,12 +134,12 @@ class ScriptExecutionService:
                 "case_title": case.title,
                 "platform_languages": {
                     platform: cls.available_languages(case, platform)
-                    for platform in ("android", "ios")
+                    for platform in ("android", "ios", "web")
                 },
             })
 
         platform_languages = {}
-        for platform in ("android", "ios"):
+        for platform in ("android", "ios", "web"):
             common = None
             for item in case_options:
                 available = set(item["platform_languages"][platform])
@@ -214,6 +214,7 @@ class ScriptExecutionService:
             created_by=created_by,
             android_version_id=execution_in.android_version_id,
             ios_version_id=execution_in.ios_version_id,
+            web_version_id=getattr(execution_in, "web_version_id", None),
             app_language=target_language,
             app_default_language=execution_in.app_default_language,
             is_debug_mode=False,

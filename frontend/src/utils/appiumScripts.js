@@ -8,7 +8,7 @@ function normalizeLanguage(value) {
 export function isExecutableScript(metadata) {
   return Boolean(metadata && metadata.key &&
     metadata.framework === 'pytest' && metadata.locator_only === true &&
-    ['android', 'ios'].includes(String(metadata.platform || '').toLowerCase()) &&
+    ['android', 'ios', 'web'].includes(String(metadata.platform || '').toLowerCase()) &&
     SUPPORTED_LANGUAGES.includes(normalizeLanguage(metadata.language)))
 }
 

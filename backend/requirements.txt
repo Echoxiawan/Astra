@@ -16,6 +16,9 @@ redis>=5.0.1
 # Appium
 Appium-Python-Client>=4.0.0
 
+# WebUI (Playwright 独立驱动；与 docker-compose 中 playwright-server:v1.49.0 严格对齐)
+playwright==1.49.0
+
 # AI
 openai>=1.12.0
 httpx>=0.26.0

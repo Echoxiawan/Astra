@@ -1,6 +1,12 @@
 # Astra 用户手册
 
-本手册覆盖 Astra 的主要使用流程：登录、设备和 Appium 节点管理、应用与模块、测试用例、套件、测试计划、执行记录、报告、系统设置和 Worker 监控。
+<p align="center">
+  <a href="./user-guide.md">English</a> · 简体中文 ·
+  <a href="../README.zh-CN.md">项目 README</a> ·
+  <a href="https://astra.aistores.top">在线演示</a>
+</p>
+
+本手册覆盖 Astra 在 **Android / iOS 真机（含 App+H5 混合应用）** 与 **WebUI（独立 Playwright 引擎）** 下的主要使用流程：登录、设备 / Web 浏览器槽位与 Appium 节点管理、应用 / Web 环境与模块、测试用例、套件、测试计划、执行记录、报告、系统设置和 Worker 监控。
 
 > 本文截图全部来自本地演示数据，设备、应用、账号、地址和时间均为虚构值。演示应用为 `Demo Shop`，设备为 `Pixel 8 Demo` 和 `iPhone 15 Demo`。
 
@@ -8,26 +14,28 @@
 
 打开 Astra 前端，使用 LDAP 账号登录；本地开发可使用 `TEST_USERS` 中配置的用户名。
 
+如需先体验平台界面，可直接访问公开演示站点：https://astra.aistores.top（演示账号 `demo` / 密码 `demo123`；仅用于界面浏览与流程体验，未配置 AI 与真机环境，执行类功能不可用）。
+
 ![登录页](user-guide-assets/00-login.png)
 
-登录后进入设备列表。顶部可以切换中英文、查看当前用户并退出登录。
+登录后进入设备列表。顶部可以跳转 GitHub 仓库、切换中英文、查看当前用户并退出登录。
 
 ## 2. 设备中心
 
-### 2.1 设备列表
+### 2.1 设备列表（真机设备与 Web 浏览器槽位）
 
-设备列表展示 Astra 已纳管的 Android / iOS 真机，以及平台、UDID、系统版本、Appium 节点、在线状态、占用状态和 iOS WDA 状态。
+设备列表统一纳管 **Android / iOS 真机**（平台、UDID、系统版本、Appium 节点、在线状态、占用状态、iOS WDA 状态）与 **Web 浏览器槽位**（浏览器类型如 Chromium、桌面端或移动 H5 视口与触控预设、无头模式、Playwright Server 地址）。
 
 ![设备列表](user-guide-assets/01-device-list.png)
 
 常用操作：
 
-- **手动同步**：从已配置的 Appium 节点重新发现设备。
-- **手动添加**：在设备未自动发现时手工登记。
-- **筛选**：按平台、状态、分组、标签或 Appium 服务器过滤。
-- **批量操作**：勾选设备后设置分组或标签。
+- **手动同步**：从已配置的 Appium 节点重新发现 Android / iOS 真机（Web 浏览器槽位独立维护，不会被 Appium 同步置为离线）。
+- **手动添加**：在真机未自动发现时手工登记，或新增 **Web 浏览器槽位**（平台选择 `Web`，填写浏览器类型、视口宽高、移动 H5 的 `is_mobile` / `has_touch` 以及可选自定义 `ws://` Playwright Server 地址）。
+- **筛选**：按平台（`Android` / `iOS` / `Web`）、状态、分组、标签或 Appium 服务器过滤。
+- **批量操作**：勾选设备或 Web 槽位后设置分组或标签。
 
-设备显示“在线”只代表 Astra 能连接该 Appium 节点。若设备列表为空，请同时检查设备代理 `5070` 端口、ADB 授权和 iOS WDA 状态。
+Android / iOS 设备显示“在线”只代表 Astra 能连接该 Appium 节点。若真机列表为空，请同时检查设备代理 `5070` 端口、ADB 授权和 iOS WDA 状态。
 
 ### 2.2 设备分组
 
@@ -47,7 +55,7 @@
 
 ### 2.4 Appium 服务器
 
-每个 Appium 节点对应一台设备宿主机。Astra 只保存 Appium URL，并通过同一主机名自动访问 `5070` 端口的设备代理。
+每个 Appium 节点对应一台移动设备宿主机（仅运行 Android / iOS 及 App+H5 真机时需要；纯 WebUI 场景无需配置 Appium）。Astra 只保存 Appium URL，并通过同一主机名自动访问 `5070` 端口的设备代理。
 
 ![Appium 服务器](user-guide-assets/04-appium-servers.png)
 
@@ -57,22 +65,22 @@
 - **URL**：Astra 后端和 Worker 都能访问的 Appium 地址，例如 `http://192.0.2.10:4723`。
 - **Xcode Org ID / 签名身份 / Mac 密码**：iOS WDA 构建使用。不同 Mac 可以单独配置，全局环境变量只作为兜底。
 
-“测试连接”只检查 Appium `/status`，不会检查设备代理。保存后还必须执行手动同步，确认设备代理和 ADB / Xcode 工具链正常。
+“测试连接”只检查 Appium `/status`，不会检查设备代理。保存后还必须执行手动同步，确认设备代理和 ADB / Xcode 工具链正常。若需测试 Android App+H5 混合 WebView 页面，建议在 `backend/.env` 中设置 `ANDROID_CHROMEDRIVER_AUTODOWNLOAD=true` 再通过 `runtime/appium.sh` 启动 Appium，以自动匹配设备 WebView 对应的 Chromedriver 版本。
 
 ## 3. 应用中心
 
 ### 3.1 应用管理
 
-应用是测试用例、版本、套件和计划的归属对象。
+应用是移动端版本、Web 环境、测试用例、套件和计划的归属对象。
 
 ![应用管理](user-guide-assets/05-app-list.png)
 
-点击“版本管理”可以维护 Android APK 和 iOS IPA：
+点击“版本管理”可以维护 **Android APK**、**iOS IPA** 和 **Web 环境**：
 
-- 平台：Android 或 iOS。
-- 版本名称 / 版本编码：用于区分发布版本。
-- 包名 / Bundle ID：执行时用于启动应用。
-- 安装包：上传后保存到 OSS，供远程 Appium 节点下载。
+- **平台**：`Android`、`iOS` 或 `Web`。
+- **版本名称 / 版本编码**：用于区分发布版本或 Web 环境（如 `测试环境`、`预发环境`）。
+- **Android / iOS**：配置包名 / Bundle ID，并上传 APK / IPA 安装包（默认保存到 OSS，开启 `LOCAL_STORAGE_FALLBACK=true` 时保存到本地 `/uploads`）。
+- **Web 环境**：配置被测站点 **入口地址**（`base_url`，例如 `https://example.com`）、可选默认视口，以及用于跨执行复用登录态的 `storage_state` 标识。
 
 ### 3.2 业务模块
 
@@ -92,12 +100,12 @@
 
 常用操作：
 
-- **AI 执行**：调用多模态模型理解页面并执行自然语言步骤。
-- **脚本执行**：使用已导入或已生成的 pytest + Appium 脚本回归，不调用 AI。
+- **AI 执行**：调用多模态模型理解页面并执行自然语言步骤（Android / iOS / 混合应用走 Appium，WebUI 走独立 Playwright 引擎）。
+- **脚本执行**：使用已导入或已生成的独立 `pytest + Appium`（移动端/混合）或 `pytest + Playwright`（WebUI）脚本回归，不调用 AI。
 - **编辑 / 复制 / 删除**：维护用例本身。
 - **导入 / 导出**：支持 Excel、录制 CSV 和 Echobench 产物。
 
-脚本矩阵按 `平台 × 语言` 展示脚本覆盖情况。缺少脚本的维度显示 `-`；已有脚本的维度可以直接下载或执行。
+脚本矩阵按 `平台（Android / iOS / Web）× 语言` 展示脚本覆盖情况。缺少脚本的维度显示 `-`；已有脚本的维度可以直接下载或执行。
 
 ### 4.2 新建与编辑用例
 
@@ -114,6 +122,9 @@
 5. 添加测试步骤，每一步写清“做什么”和“期望结果”。
 
 步骤描述应使用可执行、可观察的语言，例如“点击「登录」按钮”“输入用户名后点击下一步”。不要在一个步骤里合并多个动作。
+
+- **App + H5 混合用例**：按用户视角正常编写自然语言步骤即可。当目标元素位于内嵌 WebView 中时，Astra 会自动在 `NATIVE_APP` 与 `WEBVIEW_*` 之间惰性切换，抽取 Shadow DOM 与同源 iframe 快照，并在生成的 Appium 脚本中保留上下文切换逻辑。
+- **WebUI 用例**：由独立 Playwright 引擎执行，支持 DOM 快照抽取（含 Shadow DOM 与同源 iframe）、多标签页自动跟踪，并沉淀独立的 `pytest + Playwright` 脚本。
 
 前置条件可以引用其他用例，也可以写自然语言动作。后置条件无论用例成功或失败都会执行，适合清理数据、退出登录或恢复语言。
 
@@ -154,14 +165,14 @@ CSV 列固定为 `用例标题,序号,操作步骤,断言`。PY 文件包含 `PL
 
 计划中可以配置：
 
-- 关联应用和默认 Android / iOS 版本。
+- 关联应用及默认 Android / iOS 版本和 Web 环境。
 - 测试套件或直接指定用例。
-- 执行设备、设备分组或标签。
+- 执行设备 / Web 浏览器槽位、设备分组或标签。
 - 失败重试次数和超时时间。
 - 定时执行（Cron）和飞书 Webhook。
 - AI 执行或脚本执行。
 
-执行计划时可以选择设备范围、平台、应用版本和目标语言。脚本执行要求选中的设备平台存在对应语言脚本，缺少脚本的组合会在提交前被拒绝。
+执行计划时可以选择设备或 Web 槽位范围、平台（`Android` / `iOS` / `Web`）、应用版本或 Web 环境以及目标语言。脚本执行要求选中的每个目标平台均存在对应语言脚本，缺少脚本的组合会在提交前被拒绝。
 
 ## 7. 执行记录与报告
 
@@ -231,7 +242,15 @@ Worker 监控展示 Celery Worker、Redis 队列积压、执行设备状态和�
 
 **AI 执行成功但没有生成脚本。**
 
-脚本生成依赖 OSS。确认 `OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET`、`OSS_REGION` 和 `OSS_BUCKET_NAME` 已配置。只有手动发起的非调试单用例成功执行才会生成脚本。
+脚本保存依赖阿里云 OSS（`OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET`、`OSS_REGION`、`OSS_BUCKET_NAME`）或本地存储兜底（`LOCAL_STORAGE_FALLBACK=true`）。只有手动发起的非调试单用例成功执行才会生成脚本。
+
+**Android App+H5 切换 WebView 时提示 Chromedriver 版本不匹配。**
+
+在 `backend/.env` 中设置 `ANDROID_CHROMEDRIVER_AUTODOWNLOAD=true` 后执行 `./runtime/appium.sh restart`，以启用 `--allow-insecure chromedriver_autodownload`。同时确认被测 Android 应用测试包已开启 `WebView.setWebContentsDebuggingEnabled(true)`。
+
+**WebUI 执行无法连接 `playwright-server`。**
+
+确认 `playwright-server` 容器已运行，且 `PLAYWRIGHT_SERVER_URL`（默认 `ws://playwright-server:3000/`）从后端与 Celery Worker 网络可达；同时确保服务端 Playwright 版本与 `backend/requirements.txt` 中的 Python `playwright` 版本一致（当前为 `1.49.0`）。
 
 **iOS 首次构建 WDA 失败。**
 

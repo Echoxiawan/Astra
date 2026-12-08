@@ -62,28 +62,46 @@ class ExecutionService:
         设备终态、动作轨迹、运行模式以及同平台并发发布。
         """
         try:
+            exec_device = (
+                self.db.query(ExecutionDevice)
+                .filter(ExecutionDevice.id == execution_device_id)
+                .first()
+            )
+            platform_val = (
+                str(getattr(exec_device.device.platform, "value", exec_device.device.platform)).lower()
+                if exec_device and exec_device.device
+                else ""
+            )
+            if platform_val == "web":
+                from app.services.playwright_script_service import PlaywrightScriptService
+
+                return PlaywrightScriptService(self.db).publish_device(execution_device_id)
+
             from app.services.appium_script_service import AppiumScriptService
 
             return AppiumScriptService(self.db).publish_device(execution_device_id)
         except Exception:
             logger.exception(
-                "设备执行 %s 成功，但 Appium 脚本即时发布发生异常",
+                "设备执行 %s 成功，但脚本即时发布发生异常",
                 execution_device_id,
             )
             return False
 
     def _latest_installable_version_id(self, app_id: int, platform: str) -> Optional[int]:
-        """返回指定 App 平台最新的可安装版本 ID。"""
-        version = (
-            self.db.query(AppVersion.id)
-            .filter(
-                AppVersion.app_id == app_id,
-                AppVersion.platform == platform,
-                AppVersion.bundle_id.isnot(None),
+        """返回指定 App 平台最新的可用版本 ID（Web 平台只需有入口 URL，不要求安装包）。"""
+        query = self.db.query(AppVersion.id).filter(
+            AppVersion.app_id == app_id,
+            AppVersion.platform == platform,
+            AppVersion.bundle_id.isnot(None),
+            AppVersion.bundle_id != "",
+        )
+        if str(platform or "").lower() != "web":
+            query = query.filter(
                 AppVersion.install_url.isnot(None),
                 AppVersion.install_url != "",
             )
-            .order_by(
+        version = (
+            query.order_by(
                 AppVersion.updated_at.desc(),
                 AppVersion.created_at.desc(),
                 AppVersion.id.desc(),
@@ -130,21 +148,26 @@ class ExecutionService:
 
         effective_android_version_id = execution_in.android_version_id
         effective_ios_version_id = execution_in.ios_version_id
+        effective_web_version_id = getattr(execution_in, "web_version_id", None)
         test_case_app_id = getattr(test_case, "app_id", None)
         if test_case_app_id is not None:
             if any(device.platform.value.lower() == "android" for device in devices) and not effective_android_version_id:
                 effective_android_version_id = self._latest_installable_version_id(test_case_app_id, "android")
             if any(device.platform.value.lower() == "ios" for device in devices) and not effective_ios_version_id:
                 effective_ios_version_id = self._latest_installable_version_id(test_case_app_id, "ios")
+            if any(device.platform.value.lower() == "web" for device in devices) and not effective_web_version_id:
+                effective_web_version_id = self._latest_installable_version_id(test_case_app_id, "web")
 
             missing_platform_versions = []
             if any(device.platform.value.lower() == "android" for device in devices) and not effective_android_version_id:
                 missing_platform_versions.append("Android")
             if any(device.platform.value.lower() == "ios" for device in devices) and not effective_ios_version_id:
                 missing_platform_versions.append("iOS")
+            if any(device.platform.value.lower() == "web" for device in devices) and not effective_web_version_id:
+                missing_platform_versions.append("Web")
             if missing_platform_versions:
                 raise ValueError(
-                    "未找到可安装的最新 App 版本: " + ", ".join(missing_platform_versions)
+                    "未找到可用的最新应用/站点版本: " + ", ".join(missing_platform_versions)
                 )
 
         execution = Execution(
@@ -152,6 +175,7 @@ class ExecutionService:
             **build_execution_snapshots(self.db, test_case),
             android_version_id=effective_android_version_id,
             ios_version_id=effective_ios_version_id,
+            web_version_id=effective_web_version_id,
             app_language=normalize_target_language(execution_in.app_language),
             trigger_type=execution_in.trigger_type,
             status=EXECUTION_STATUS_PENDING,

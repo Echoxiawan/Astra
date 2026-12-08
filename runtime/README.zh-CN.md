@@ -5,7 +5,7 @@
   <a href="../README.zh-CN.md">项目 README</a>
 </p>
 
-本目录只是归纳四个彼此独立的运行入口，不代表它们属于同一套服务。`appium.sh` 和 `device_agent.py` 是每台设备宿主机必须手动运行的基础进程；`celery.sh` 和 `kill_celery.sh` 仅用于非 Docker 场景下的 Astra 后端主机。四个入口不提供统一启停，不互相拉起，也不要求绑定为操作系统服务。
+本目录只是归纳四个彼此独立的运行入口，不代表它们属于同一套服务。`appium.sh` 和 `device_agent.py` 是每台 Android / iOS 真机宿主机必须手动运行的基础进程（纯 WebUI 场景使用 `docker-compose.yml` 中的独立 `playwright-server`，无需运行这两项）；`celery.sh` 和 `kill_celery.sh` 仅用于非 Docker 场景下的 Astra 后端主机。四个入口不提供统一启停，不互相拉起，也不要求绑定为操作系统服务。
 
 | 入口 | 运行位置 | Docker 部署 | 非 Docker 部署 | 默认端口 |
 | --- | --- | --- | --- | --- |
@@ -35,7 +35,7 @@
 ./runtime/appium.sh stop
 ```
 
-脚本读取 `backend/.env` 中的 `ANDROID_HOME` 等配置，日志写入 `backend/logs/`，PID 写入 `backend/pids/`。默认监听 `0.0.0.0:4723`，仅应在受信网络开放该端口。完整说明见 [Appium 管理文档](../backend/APPIUM_README.zh-CN.md)。
+脚本读取 `backend/.env` 中的 `ANDROID_HOME` 等配置，日志写入 `backend/logs/`，PID 写入 `backend/pids/`。默认监听 `0.0.0.0:4723`，仅应在受信网络开放该端口。若用于 Android App+H5 混合 WebView 自动化，可在 `backend/.env` 中设置 `ANDROID_CHROMEDRIVER_AUTODOWNLOAD=true`，脚本会自动追加 `--allow-insecure chromedriver_autodownload`。完整说明见 [Appium 管理文档](../backend/APPIUM_README.zh-CN.md)。
 
 ## 设备代理
 
@@ -140,11 +140,17 @@ Docker 部署已经在 `docker-compose.yml` 中定义 `celery-worker` 和 `celer
 
 ### Docker 部署 Astra，设备在另一台主机
 
-- Astra 主机运行 `docker compose up -d`，Celery 由 Compose 管理；
-- 每台设备宿主机手动运行 `appium.sh`；
-- 每台设备宿主机另开终端手动运行 `device_agent.py`；
+- Astra 主机运行 `docker compose up -d`，Celery 与 WebUI 所需的 `playwright-server` 均由 Compose 管理；
+- 每台 Android / iOS 真机宿主机手动运行 `appium.sh`；
+- 每台真机宿主机另开终端手动运行 `device_agent.py`；
 - 在 Astra 前端登记该宿主机的 Appium URL，系统据此推导设备代理地址；
 - 不运行 `celery.sh`。
+
+### Docker 纯 WebUI 部署
+
+- Astra 主机运行 `docker compose up -d`，Compose 自动启动 API、前端、Worker、Beat 与 `playwright-server`（`ws://playwright-server:3000/`）；
+- 无需运行 Appium 与 `device_agent.py`；
+- 直接在前端 **设备中心 → 设备列表 → 手动添加** 中创建 Web 浏览器槽位即可执行。
 
 ### 全部在本机开发
 

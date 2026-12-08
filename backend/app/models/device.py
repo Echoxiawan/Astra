@@ -1,4 +1,4 @@
-from sqlalchemy import Column, BigInteger, String, Enum, DateTime, Boolean, ForeignKey, Text, Table
+from sqlalchemy import Column, BigInteger, String, Enum, DateTime, Boolean, ForeignKey, Text, Table, JSON
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.database import Base
@@ -8,6 +8,7 @@ import enum
 class PlatformEnum(str, enum.Enum):
     ios = "ios"
     android = "android"
+    web = "web"
 
 
 class DeviceStatusEnum(str, enum.Enum):
@@ -58,6 +59,7 @@ class Device(Base):
     udid = Column(String(255), nullable=False, unique=True)
     appium_server_url = Column(String(255), nullable=False)
     os_version = Column(String(50))
+    browser_config = Column(JSON, nullable=True, comment="WebUI 浏览器槽位配置")
     group_id = Column(BigInteger, ForeignKey("device_group.id"))
     status = Column(Enum(DeviceStatusEnum), default=DeviceStatusEnum.offline)
     busy = Column(Boolean, default=False)
