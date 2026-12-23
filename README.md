@@ -100,7 +100,31 @@ curl http://localhost:8000/api/health
 # {"status":"ok","service":"Astra"}
 ```
 
-Open `http://localhost:3011`. Compose starts `frontend`, `backend`, `celery-worker`, `celery-beat`, and `playwright-server`; MySQL, Redis, Appium, OSS (optional), and the AI endpoint are external dependencies.
+Open `http://localhost:3011`.
+
+### Configure a local test account
+
+Local development has no built-in account. Configure a test user in `backend/.env` and sign in with that username:
+
+1. Edit `backend/.env` and set one or more local test usernames (comma-separated):
+
+   ```bash
+   TEST_USERS=test123
+   # Or multiple accounts: TEST_USERS=alice,bob
+   ```
+
+2. Restart the backend so the change takes effect:
+
+   ```bash
+   docker compose restart backend celery-worker
+   ```
+
+3. Open `http://localhost:3011`, enter any username configured in `TEST_USERS` (for example `test123`), and use any password (for example `123456`) to sign in.
+
+> [!NOTE]
+> Usernames in `TEST_USERS` bypass LDAP verification and are intended for local development and debugging only. In production, leave `TEST_USERS` empty and sign in with LDAP credentials.
+
+Compose starts `frontend`, `backend`, `celery-worker`, `celery-beat`, and `playwright-server`; MySQL, Redis, Appium, OSS (optional), and the AI endpoint are external dependencies.
 
 ### Device host
 

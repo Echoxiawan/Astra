@@ -100,7 +100,31 @@ curl http://localhost:8000/api/health
 # 输出：{"status":"ok","service":"Astra"}
 ```
 
-浏览器打开 `http://localhost:3011`。Docker Compose 启动 `frontend`、`backend`、`celery-worker`、`celery-beat` 和 `playwright-server`；MySQL、Redis、Appium、OSS（可选）和 AI 服务为外部依赖。
+浏览器打开 `http://localhost:3011`。
+
+### 配置本地测试账号
+
+本地开发没有内置账号，需要先在 `backend/.env` 中配置 `TEST_USERS`，再使用其中的用户名登录：
+
+1. 编辑 `backend/.env`，设置本地测试用户名（多个账号用英文逗号分隔）：
+
+   ```bash
+   TEST_USERS=test123
+   # 或配置多个：TEST_USERS=alice,bob
+   ```
+
+2. 重启后端使配置生效：
+
+   ```bash
+   docker compose restart backend celery-worker
+   ```
+
+3. 打开 `http://localhost:3011`，用户名填写 `TEST_USERS` 中配置的任意一个（如 `test123`），密码任意填写（如 `123456`）即可登录。
+
+> [!NOTE]
+> `TEST_USERS` 中的用户名会跳过 LDAP 校验，仅用于本地开发与调试。生产环境必须将 `TEST_USERS` 留空，并通过 LDAP 账号密码登录。
+
+Docker Compose 启动 `frontend`、`backend`、`celery-worker`、`celery-beat` 和 `playwright-server`；MySQL、Redis、Appium、OSS（可选）和 AI 服务为外部依赖。
 
 ### 设备宿主机
 
